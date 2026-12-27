@@ -578,6 +578,7 @@ function updateHydration(dt) {
   refreshHydrationUI();
   updateDayNight(dt);
   updateYemenWeather(dt);
+  updateYemeniMajlis(dt);
 }
 refreshHydrationUI();
 `;
@@ -776,6 +777,147 @@ function updateYemenWeather(dt) {
 setWeather(yemenWeatherIndex);
 `;
 fs.writeFileSync(mainPath, main, 'utf8');
+main += String.raw`
+
+// A small walk-in Yemeni majlis beside the village market.
+const MAJLIS_SAVE_KEY = 'yemen-open-world-majlis-v1';
+let insideYemeniMajlis = false;
+let majlisTeaServed = false;
+try { majlisTeaServed = localStorage.getItem(MAJLIS_SAVE_KEY) === 'tea-served'; } catch (_) {}
+const majlisOutside = new THREE.Group();
+majlisOutside.position.set(70, 0, 8);
+scene.add(majlisOutside);
+const majlisWallMat = new THREE.MeshStandardMaterial({ color:'#b88e62', roughness:1 });
+const majlisTrimMat = new THREE.MeshStandardMaterial({ color:'#76523a', roughness:1 });
+const majlisDoorMat = new THREE.MeshStandardMaterial({ color:'#493326', roughness:.9 });
+const majlisOuter = new THREE.Mesh(new THREE.BoxGeometry(11, 5.2, 8), majlisWallMat);
+majlisOuter.position.set(0,2.6,0); majlisOutside.add(majlisOuter);
+const majlisDoorCut = new THREE.Mesh(new THREE.BoxGeometry(2.1,3.3,.24), majlisDoorMat);
+majlisDoorCut.position.set(0,1.65,4.08); majlisOutside.add(majlisDoorCut);
+const majlisLintel = new THREE.Mesh(new THREE.BoxGeometry(3.1,.45,.55), majlisTrimMat);
+majlisLintel.position.set(0,3.45,4.05); majlisOutside.add(majlisLintel);
+const majlisSign = new THREE.Mesh(new THREE.BoxGeometry(4.1,.72,.18), majlisTrimMat);
+majlisSign.position.set(0,4.35,4.12); majlisOutside.add(majlisSign);
+const majlisSignLight = new THREE.MeshBasicMaterial({ color:'#f3d7a3' });
+const majlisSignText = document.createElement('div');
+majlisSignText.textContent = 'المجلس اليمني';
+majlisSignText.style.cssText = 'position:fixed;display:none;z-index:65;padding:5px 10px;border-radius:8px;background:#30251c;color:#f3d7a3;font:700 12px system-ui;pointer-events:none;';
+document.body.appendChild(majlisSignText);
+const majlisInterior = new THREE.Group();
+majlisInterior.position.set(100,0,8);
+scene.add(majlisInterior);
+const roomFloor = new THREE.Mesh(new THREE.BoxGeometry(12,.22,10),new THREE.MeshStandardMaterial({color:'#9a7652',roughness:1}));
+roomFloor.position.y=.02; majlisInterior.add(roomFloor);
+const carpet = new THREE.Mesh(new THREE.BoxGeometry(8,.035,6),new THREE.MeshStandardMaterial({color:'#8d342d',roughness:1}));
+carpet.position.set(0,.15,0); majlisInterior.add(carpet);
+function majlisBox(w,h,d,x,y,z,mat,parent=majlisInterior) {
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+ mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; parent.add(mesh); return mesh;
+}
+majlisBox(12,4.4,.35,0,2.2,-5,majlisWallMat);
+majlisBox(.35,4.4,10,-6,2.2,0,majlisWallMat);
+majlisBox(.35,4.4,10,6,2.2,0,majlisWallMat);
+majlisBox(3.9,.45,.35,-4,2.2,5,majlisWallMat);
+majlisBox(3.9,.45,.35,4,2.2,5,majlisWallMat);
+majlisBox(4.2, .35, .35,0,4.15,5,majlisWallMat);
+majlisBox(12,.25,10,0,4.45,0,majlisTrimMat);
+const cushionMat=new THREE.MeshStandardMaterial({color:'#b64b37',roughness:1});
+const cushionGold=new THREE.MeshStandardMaterial({color:'#d0a65f',roughness:1});
+for(let i=-2;i<=2;i++){
+  majlisBox(1.75,.42,.78,i*2.15,.42,-3.85,cushionMat);
+  majlisBox(1.75,1.15,.28,i*2.15,.93,-4.35,cushionMat);
+  majlisBox(.12,.12,.8,i*2.15,.68,-3.85,cushionGold);
+}
+majlisBox(2.25,.48,1.25,0,.48,.1,majlisTrimMat);
+majlisBox(1.85,.08,1.05,0,.76,.1,cushionGold);
+const teaTray=new THREE.Mesh(new THREE.CylinderGeometry(.72,.78,.09,20),new THREE.MeshStandardMaterial({color:'#b88b48',metalness:.45,roughness:.5}));
+teaTray.position.set(0,.86,.1); majlisInterior.add(teaTray);
+for(let i=0;i<3;i++){
+ const cup=new THREE.Mesh(new THREE.CylinderGeometry(.12,.095,.2,12),new THREE.MeshStandardMaterial({color:'#eee0c4',roughness:.4}));
+ cup.position.set(-.38+i*.38,.99,.1); majlisInterior.add(cup);
+}
+const dallah=new THREE.Group();
+const pot=new THREE.Mesh(new THREE.SphereGeometry(.27,14,10),new THREE.MeshStandardMaterial({color:'#c58a35',metalness:.55,roughness:.35}));
+pot.scale.set(1,.82,1); dallah.add(pot);
+const spout=new THREE.Mesh(new THREE.ConeGeometry(.09,.45,10),pot.material);spout.rotation.z=-Math.PI/2.4;spout.position.set(.34,.08,0);dallah.add(spout);
+const handle=new THREE.Mesh(new THREE.TorusGeometry(.2,.035,7,14,Math.PI*1.5),pot.material);handle.position.set(-.25,.05,0);dallah.add(handle);
+dallah.position.set(.55,1.03,-.12);majlisInterior.add(dallah);
+const majlisLamp=new THREE.PointLight(0xffc77a,1.15,17,2);
+majlisLamp.position.set(0,3.5,0);majlisInterior.add(majlisLamp);
+const guestMat=new THREE.MeshStandardMaterial({color:'#53654c',roughness:1});
+const guestSkin=new THREE.MeshStandardMaterial({color:'#986747',roughness:1});
+const guest=new THREE.Group();
+const guestBody=new THREE.Mesh(new THREE.CapsuleGeometry(.35,.6,5,8),guestMat);guestBody.position.set(0,.93,-3.05);guest.add(guestBody);
+const guestHead=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),guestSkin);guestHead.position.set(0,1.75,-3.05);guest.add(guestHead);
+const guestLeg1=new THREE.Mesh(new THREE.BoxGeometry(.32,.25,.8),guestMat);guestLeg1.position.set(-.2,.3,-2.55);guest.add(guestLeg1);
+const guestLeg2=guestLeg1.clone();guestLeg2.position.x=.2;guest.add(guestLeg2);
+majlisInterior.add(guest);
+majlisInterior.visible=false;
+const majlisEnterButton=document.createElement('button');
+majlisEnterButton.type='button';majlisEnterButton.textContent='🏠 ادخل المجلس';
+majlisEnterButton.style.cssText='display:none;position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:89;padding:11px 18px;border:1px solid #e0c28c;border-radius:12px;background:#493326;color:#fff1d5;font:700 14px system-ui;box-shadow:0 5px 18px #0008;touch-action:manipulation;';
+document.body.appendChild(majlisEnterButton);
+const majlisExitButton=document.createElement('button');
+majlisExitButton.type='button';majlisExitButton.textContent='🚪 الخروج من المجلس';
+majlisExitButton.style.cssText='display:none;position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:89;padding:11px 18px;border:1px solid #e0c28c;border-radius:12px;background:#493326;color:#fff1d5;font:700 14px system-ui;box-shadow:0 5px 18px #0008;touch-action:manipulation;';
+document.body.appendChild(majlisExitButton);
+const majlisTeaButton=document.createElement('button');
+majlisTeaButton.type='button';majlisTeaButton.textContent='☕ تناول الشاي اليمني';
+majlisTeaButton.style.cssText='display:none;position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:89;padding:10px 16px;border:1px solid #e0c28c;border-radius:12px;background:#78502e;color:#fff1d5;font:700 14px system-ui;touch-action:manipulation;';
+document.body.appendChild(majlisTeaButton);
+const majlisNotice=document.createElement('div');
+majlisNotice.style.cssText='display:none;position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);z-index:130;max-width:calc(100vw - 30px);padding:10px 14px;border:1px solid #d8b77b;border-radius:10px;background:#30251ceF;color:#fff0d4;font:13px/1.5 system-ui;text-align:center;pointer-events:none;';
+document.body.appendChild(majlisNotice);
+let majlisNoticeTimer=0;
+function showMajlisNotice(message){
+ majlisNotice.textContent=message;majlisNotice.style.display='block';majlisNoticeTimer=3.5;
+}
+function enterYemeniMajlis(){
+ if(insideYemeniMajlis)return;
+ insideYemeniMajlis=true;majlisInterior.visible=true;
+ player.position.set(100,0,2.4);player.rotation.y=0;
+ majlisEnterButton.style.display='none';majlisExitButton.style.display='block';
+ showMajlisNotice('مرحباً بك في المجلس اليمني. تفضل بالجلوس وشرب الشاي.');
+}
+function exitYemeniMajlis(){
+ if(!insideYemeniMajlis)return;
+ insideYemeniMajlis=false;majlisInterior.visible=false;
+ player.position.set(70,0,13.5);player.rotation.y=Math.PI;
+ majlisExitButton.style.display='none';majlisTeaButton.style.display='none';
+ showMajlisNotice('حياك الله، نورت المجلس.');
+}
+function serveMajlisTea(){
+ if(!insideYemeniMajlis)return;
+ if(majlisTeaServed){showMajlisNotice('بالعافية عليك! لقد تناولت الشاي بالفعل في هذه الزيارة.');return;}
+ majlisTeaServed=true;
+ try{localStorage.setItem(MAJLIS_SAVE_KEY,'tea-served');}catch(_){}
+ playerHydration=Math.min(100,playerHydration+12);
+ try{localStorage.setItem(HYDRATION_KEY,String(playerHydration));}catch(_){}
+ if(typeof refreshHydrationUI==='function')refreshHydrationUI();
+ majlisTeaButton.textContent='☕ تم تقديم الشاي';
+ showMajlisNotice('تفضل الشاي اليمني! زادت راحتك وترطيبك قليلاً.');
+}
+majlisEnterButton.addEventListener('click',enterYemeniMajlis);
+majlisExitButton.addEventListener('click',exitYemeniMajlis);
+majlisTeaButton.addEventListener('click',serveMajlisTea);
+window.addEventListener('keydown',event=>{
+ if(event.repeat)return;
+ if(event.code==='KeyE'){
+   if(insideYemeniMajlis)exitYemeniMajlis();
+   else if(Math.hypot(player.position.x-70,player.position.z-12)<5.2)enterYemeniMajlis();
+ }
+ if(event.code==='KeyT'&&insideYemeniMajlis)serveMajlisTea();
+});
+function updateYemeniMajlis(dt){
+ const step=Math.max(0,Math.min(dt||0,.1));
+ const distance=Math.hypot(player.position.x-70,player.position.z-12);
+ majlisEnterButton.style.display=!insideYemeniMajlis&&distance<5.2?'block':'none';
+ majlisExitButton.style.display=insideYemeniMajlis?'block':'none';
+ const teaDistance=Math.hypot(player.position.x-100,player.position.z-0.1);
+ majlisTeaButton.style.display=insideYemeniMajlis&&teaDistance<3.2?'block':'none';
+ if(majlisNoticeTimer>0){majlisNoticeTimer-=step;if(majlisNoticeTimer<=0)majlisNotice.style.display='none';}
+}
+`;
 const htmlPath = path.join(root, 'index.html');
 let html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
