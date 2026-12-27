@@ -545,7 +545,7 @@ function updateHydration(dt) {
   try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
   refreshHydrationUI();
   updateDayNight(dt);
-  updateWeather(dt);
+  updateYemenWeather(dt);
 }
 refreshHydrationUI();
 `;
@@ -695,7 +695,7 @@ function setWeather(nextIndex) {
   yemenWeatherMaterial.opacity = yemenWeatherIndex === 4 ? .78 : yemenWeatherIndex === 3 ? .3 : 0;
   yemenWeatherPanel.textContent = type.icon + ' الطقس: ' + type.label;
 }
-function updateWeather(dt) {
+function updateYemenWeather(dt) {
   const step = Math.max(0, Math.min(dt || 0, .1));
   yemenWeatherRemaining -= step;
   yemenWeatherElapsed += step;
