@@ -578,7 +578,6 @@ function updateHydration(dt) {
   refreshHydrationUI();
   updateDayNight(dt);
   updateYemenWeather(dt);
-  updateYemeniMajlis(dt);
 }
 refreshHydrationUI();
 `;
@@ -663,7 +662,7 @@ function updateDayNight(dt) {
     try { localStorage.setItem(DAY_CYCLE_KEY, String(dayPhase)); } catch (_) {}
   }
 }
-updateDayNight(0);
+// First day/night update runs from the animation loop after all scene lights initialize.
 `;
 main += String.raw`
 // Lightweight procedural weather for a Yemeni village: clear, clouds, wind, dust and rain.
