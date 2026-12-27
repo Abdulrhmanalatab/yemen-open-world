@@ -176,7 +176,43 @@ function getResidentKind(person) {
   if (person === villager) return 'villager';
   return 'resident';
 }
-let villageQuestState = 0; // 0: not started, 1: deliver the message, 2: completed
+// Persistent village quest progress and a compact objective tracker.
+const VILLAGE_QUEST_KEY = 'yemen-open-world-village-quest-v1';
+let villageQuestState = 0;
+let villageReward = 0;
+try {
+  const savedQuest = JSON.parse(localStorage.getItem(VILLAGE_QUEST_KEY) || '{}');
+  villageQuestState = Math.max(0, Math.min(2, Number(savedQuest.state) || 0));
+  villageReward = Math.max(0, Number(savedQuest.reward) || 0);
+} catch (_) { villageQuestState = 0; villageReward = 0; }
+function saveVillageQuest() {
+  try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward })); } catch (_) {}
+}
+const questPanel = document.createElement('aside');
+questPanel.id = 'village-quest-panel';
+questPanel.style.cssText = 'position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:70;width:min(270px,calc(100vw - 28px));padding:12px 14px;border:1px solid rgba(224,190,130,.5);border-radius:13px;background:rgba(24,27,24,.86);color:#fff1d5;font:13px/1.55 system-ui,sans-serif;box-shadow:0 6px 24px #0006;backdrop-filter:blur(8px);pointer-events:none;';
+questPanel.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="color:#e9c58a">مهمات القرية</strong><span id="village-quest-reward" style="color:#f3d28e;font-weight:800">★ '+villageReward+'</span></div><div id="village-quest-title" style="font-weight:700;margin-top:5px">لا توجد مهمة نشطة</div><div id="village-quest-objective" style="color:#e4ddce;margin-top:2px">تحدث مع أهل القرية لاكتشاف المهام.</div><div style="height:5px;background:#ffffff25;border-radius:8px;margin-top:9px;overflow:hidden"><div id="village-quest-progress" style="height:100%;width:'+(villageQuestState===0?'0':villageQuestState===1?'50':'100')+'%;background:#d7aa63;border-radius:8px"></div></div>';
+document.body.appendChild(questPanel);
+function refreshVillageQuestPanel() {
+  const title = document.getElementById('village-quest-title');
+  const objective = document.getElementById('village-quest-objective');
+  const progress = document.getElementById('village-quest-progress');
+  const reward = document.getElementById('village-quest-reward');
+  if (!title || !objective || !progress || !reward) return;
+  if (villageQuestState === 0) {
+    title.textContent = 'رسالة إلى الحرفي';
+    objective.textContent = 'ابدأ المهمة بالتحدث مع بائع الشاي.';
+  } else if (villageQuestState === 1) {
+    title.textContent = 'رسالة إلى الحرفي · قيد التنفيذ';
+    objective.textContent = 'الهدف: اعثر على الحرفي وأخبره بوصول أدوات السوق.';
+  } else {
+    title.textContent = 'رسالة إلى الحرفي · مكتملة';
+    objective.textContent = 'أحسنت! وصلت الرسالة وحصلت على مكافأتك.';
+  }
+  progress.style.width = (villageQuestState === 0 ? 0 : villageQuestState === 1 ? 50 : 100) + '%';
+  reward.textContent = '★ ' + villageReward;
+}
+refreshVillageQuestPanel();
 function talkToNearestResident() {
   if (!nearbyResident) return;
   const kind = getResidentKind(nearbyResident);
@@ -184,10 +220,13 @@ function talkToNearestResident() {
   let line = lines[Math.floor(Math.random() * lines.length)];
   if (kind === 'tea' && villageQuestState === 0) {
     villageQuestState = 1;
+    saveVillageQuest(); refreshVillageQuestPanel();
     line = 'لدي رسالة مهمة للحرفي. اذهب إليه في ورشته وأخبره أن أدوات السوق وصلت.';
   } else if (kind === 'craft' && villageQuestState === 1) {
     villageQuestState = 2;
-    line = 'وصلتني الرسالة، أحسنت! ساعدتني كثيراً. لك مني الشكر والتقدير.';
+    villageReward += 50;
+    saveVillageQuest(); refreshVillageQuestPanel();
+    line = 'وصلتني الرسالة، أحسنت! ساعدتني كثيراً. هذه مكافأتك: 50 نقطة شرف للقرية.';
   } else if (kind === 'tea' && villageQuestState === 1) {
     line = 'هل أوصلت رسالتي إلى الحرفي؟ ستجده في ورشته داخل القرية.';
   } else if (kind === 'craft' && villageQuestState === 2) {
