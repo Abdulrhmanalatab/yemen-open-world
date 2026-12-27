@@ -176,11 +176,23 @@ function getResidentKind(person) {
   if (person === villager) return 'villager';
   return 'resident';
 }
+let villageQuestState = 0; // 0: not started, 1: deliver the message, 2: completed
 function talkToNearestResident() {
   if (!nearbyResident) return;
   const kind = getResidentKind(nearbyResident);
   const lines = residentLines[kind] || residentLines.resident;
-  const line = lines[Math.floor(Math.random() * lines.length)];
+  let line = lines[Math.floor(Math.random() * lines.length)];
+  if (kind === 'tea' && villageQuestState === 0) {
+    villageQuestState = 1;
+    line = 'لدي رسالة مهمة للحرفي. اذهب إليه في ورشته وأخبره أن أدوات السوق وصلت.';
+  } else if (kind === 'craft' && villageQuestState === 1) {
+    villageQuestState = 2;
+    line = 'وصلتني الرسالة، أحسنت! ساعدتني كثيراً. لك مني الشكر والتقدير.';
+  } else if (kind === 'tea' && villageQuestState === 1) {
+    line = 'هل أوصلت رسالتي إلى الحرفي؟ ستجده في ورشته داخل القرية.';
+  } else if (kind === 'craft' && villageQuestState === 2) {
+    line = 'شكراً مرة أخرى على إيصال الرسالة. أهلاً بك في ورشتي.';
+  }
   document.getElementById('resident-talk-name').textContent = ({tea:'بائع الشاي',craft:'الحرفي',guard:'حارس القرية',farmer:'المزارع',shop:'صاحب المتجر',villager:'أحد أهل القرية',resident:'أحد سكان القرية'})[kind];
   document.getElementById('resident-talk-line').textContent = line;
   residentConversation = true;
