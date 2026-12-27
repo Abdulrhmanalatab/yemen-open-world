@@ -923,7 +923,7 @@ let html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
 html = html.replace('النسخة التجريبية — المرحلة الأولى', 'Yemen Open World · عالم مفتوح');
 html = html.replace('DEMO 2.0 · قصة رئيسية ومهام متتابعة وعالم يمني', 'YEMEN OPEN WORLD · عالم يمني حي وشخصيات متحركة');
-const bootScript = String.raw\`<script>
+const bootScript = String.raw`<script>
 (function(){
   try {
     var dpr=window.devicePixelRatio||1;
@@ -983,7 +983,7 @@ const bootScript = String.raw\`<script>
     }
   },1000);
 })();
-</script>\`;
+</script>`;
 html=html.replace('</head>',bootScript+'\\n</head>');
 fs.writeFileSync(htmlPath, html, 'utf8');
 console.log('Restored source and applied human-character upgrade.');
