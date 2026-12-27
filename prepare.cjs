@@ -923,7 +923,26 @@ let html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
 html = html.replace('النسخة التجريبية — المرحلة الأولى', 'Yemen Open World · عالم مفتوح');
 html = html.replace('DEMO 2.0 · قصة رئيسية ومهام متتابعة وعالم يمني', 'YEMEN OPEN WORLD · عالم يمني حي وشخصيات متحركة');
-html=html.replace('</head>',"<script>\n(function(){\n  try {\n    var dpr=window.devicePixelRatio||1;\n    Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:function(){return Math.min(dpr,1.25);}});\n  } catch(e) {}\n  function showError(message){\n    if(document.getElementById('yemen-boot-error')) return;\n    var panel=document.createElement('div');\n    panel.id='yemen-boot-error';\n    panel.style.cssText='position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:24px;background:#10251d;color:#fff1d5;font:16px/1.8 system-ui;text-align:center;direction:rtl';\n    var card=document.createElement('div');\n    card.style.cssText='max-width:420px;padding:24px;border:1px solid #b88e62;border-radius:18px;background:#1d3329;box-shadow:0 10px 35px #0008';\n    var title=document.createElement('strong');title.textContent='تعذر تشغيل عالم اليمن';\n    var detail=document.createElement('p');detail.textContent=message;\n    var retry=document.createElement('button');retry.textContent='إعادة المحاولة';retry.style.cssText='padding:11px 20px;border:0;border-radius:10px;background:#c79b59;color:#21180e;font-weight:800';\n    retry.onclick=function(){location.reload();};\n    card.append(title,detail,retry);panel.appendChild(card);document.body.appendChild(panel);\n  }\n  window.addEventListener('error',function(e){
+const bootScript = String.raw\`<script>
+(function(){
+  try {
+    var dpr=window.devicePixelRatio||1;
+    Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:function(){return Math.min(dpr,1.25);}});
+  } catch(e) {}
+  function showError(message){
+    if(document.getElementById('yemen-boot-error')) return;
+    var panel=document.createElement('div');
+    panel.id='yemen-boot-error';
+    panel.style.cssText='position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:24px;background:#10251d;color:#fff1d5;font:16px/1.8 system-ui;text-align:center;direction:rtl';
+    var card=document.createElement('div');
+    card.style.cssText='max-width:420px;padding:24px;border:1px solid #b88e62;border-radius:18px;background:#1d3329;box-shadow:0 10px 35px #0008';
+    var title=document.createElement('strong');title.textContent='تعذر تشغيل عالم اليمن';
+    var detail=document.createElement('p');detail.textContent=message;
+    var retry=document.createElement('button');retry.textContent='إعادة المحاولة';retry.style.cssText='padding:11px 20px;border:0;border-radius:10px;background:#c79b59;color:#21180e;font-weight:800';
+    retry.onclick=function(){location.reload();};
+    card.append(title,detail,retry);panel.appendChild(card);document.body.appendChild(panel);
+  }
+  window.addEventListener('error',function(e){
     var detail='خطأ JavaScript: '+(e.message||'غير معروف');
     if(e.filename) detail+=' | الملف: '+e.filename.split('/').pop();
     if(e.lineno) detail+=' | السطر: '+e.lineno;
@@ -935,6 +954,36 @@ html=html.replace('</head>',"<script>\n(function(){\n  try {\n    var dpr=window
     var detail=reason && (reason.stack||reason.message) ? (reason.stack||reason.message) : String(reason||'سبب غير معروف');
     if(document.body) showError('فشل JavaScript غير معالج: '+detail.slice(0,420)+' — أرسل صورة لهذه الرسالة.');
   });
-  function findLoader(){\n    var nodes=document.querySelectorAll('body *');\n    for(var i=0;i<nodes.length;i++){\n      var el=nodes[i];\n      if(el.children.length<4 && (el.textContent||'').indexOf('جاري تجهيز عالم اليمن')!==-1) return el;\n    }\n    return null;\n  }\n  var started=Date.now();\n  var poll=setInterval(function(){\n    var canvas=document.querySelector('canvas');\n    var loader=findLoader();\n    if(canvas && Date.now()-started>9000){\n      if(loader){\n        var node=loader;\n        for(var j=0;j<4 && node.parentElement;j++){\n          if(getComputedStyle(node).position==='fixed') break;\n          node=node.parentElement;\n        }\n        node.style.display='none';\n      }\n      clearInterval(poll);\n    }\n    if(Date.now()-started>35000){\n      clearInterval(poll);\n      if(!canvas) showError('لم يتم إنشاء مشهد اللعبة. قد تكون ذاكرة الهاتف أو دعم الرسوم ثلاثية الأبعاد غير كافٍ. أغلق التطبيقات والتبويبات الأخرى ثم أعد المحاولة.');\n    }\n  },1000);\n})();\n</script>"+'\n</head>');
+  function findLoader(){
+    var nodes=document.querySelectorAll('body *');
+    for(var i=0;i<nodes.length;i++){
+      var el=nodes[i];
+      if(el.children.length<4 && (el.textContent||'').indexOf('جاري تجهيز عالم اليمن')!==-1) return el;
+    }
+    return null;
+  }
+  var started=Date.now();
+  var poll=setInterval(function(){
+    var canvas=document.querySelector('canvas');
+    var loader=findLoader();
+    if(canvas && Date.now()-started>9000){
+      if(loader){
+        var node=loader;
+        for(var j=0;j<4 && node.parentElement;j++){
+          if(getComputedStyle(node).position==='fixed') break;
+          node=node.parentElement;
+        }
+        node.style.display='none';
+      }
+      clearInterval(poll);
+    }
+    if(Date.now()-started>35000){
+      clearInterval(poll);
+      if(!canvas) showError('لم يتم إنشاء مشهد اللعبة. قد تكون ذاكرة الهاتف أو دعم الرسوم ثلاثية الأبعاد غير كافٍ. أغلق التطبيقات والتبويبات الأخرى ثم أعد المحاولة.');
+    }
+  },1000);
+})();
+</script>\`;
+html=html.replace('</head>',bootScript+'\\n</head>');
 fs.writeFileSync(htmlPath, html, 'utf8');
 console.log('Restored source and applied human-character upgrade.');
