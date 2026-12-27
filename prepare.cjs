@@ -546,7 +546,11 @@ function persistHydration() {
   try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
 }
 window.addEventListener('pagehide', persistHydration);
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) persistHydration();
+});
 function updateHydration(dt) {
+  if (document.hidden) return;
   const step = Math.max(0, Math.min(dt || 0, .1));
   playerHydration = Math.max(0, playerHydration - step * .012);
   hydrationUiElapsed += step;
