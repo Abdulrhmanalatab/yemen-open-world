@@ -146,6 +146,7 @@ for (const person of [
   makeNPC(-34, 18, '#5b654a', '#a36f4e', 0, .98),
   makeNPC(8, -12, '#455b62', '#986747', 1, 1.02)
 ]) townspeople.push(person);
+townspeople.push(teaSellerNPC, craftsmanNPC, guardNPC);
 for (const person of townspeople) {
   person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
 }
