@@ -167,6 +167,69 @@ villageShop.id = 'village-shop';
 villageShop.style.cssText = 'display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:120;width:min(390px,calc(100vw - 28px));max-height: min(76vh,620px);overflow:auto;padding:16px;border:1px solid rgba(224,190,130,.65);border-radius:16px;background:rgba(27,30,26,.97);color:#fff1d5;font:14px/1.55 system-ui,sans-serif;box-shadow:0 14px 50px #000b;';
 villageShop.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="font-size:17px;color:#e9c58a">متجر القرية</strong><button id="close-village-shop" type="button" style="border:0;border-radius:8px;padding:6px 10px;background:#51463a;color:#fff">إغلاق ✕</button></div><div style="margin:8px 0 12px;color:#e7d8bd">رصيدك: <b id="shop-balance" style="color:#f3d28e">★ 0</b></div><div id="shop-items" style="display:grid;gap:9px"></div><div style="margin-top:12px;padding-top:10px;border-top:1px solid #ffffff25"><strong style="color:#e9c58a">حقيبتك</strong><div id="shop-inventory" style="margin-top:5px;color:#e4ddce"></div></div><div id="shop-message" role="status" style="min-height:22px;margin-top:8px;color:#f3d28e"></div>';
 document.body.appendChild(villageShop);
+// Small farm plot beside the village farmer; the farming kit now has a real use.
+const farmPlot = new THREE.Group();
+farmPlot.position.set(farmerNPC.position.x - 2.8, 0, farmerNPC.position.z + 2.2);
+world.add(farmPlot);
+const farmSoil = new THREE.Mesh(new THREE.BoxGeometry(3.2, .12, 2.2), new THREE.MeshStandardMaterial({ color:'#765238', roughness:1 }));
+farmSoil.position.y = .08; farmPlot.add(farmSoil);
+const farmRows = [];
+function createFarmCrops() {
+  while (farmRows.length) {
+    const old = farmRows.pop();
+    farmPlot.remove(old);
+    old.traverse(node => { if (node.geometry) node.geometry.dispose(); });
+  }
+  for (let i = 0; i < 3; i++) {
+    const crop = new THREE.Group();
+    crop.position.set(-.9 + i * .9, .16, 0);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035,.055,.58,6), new THREE.MeshStandardMaterial({color:'#568044'}));
+    stem.position.y = .3; crop.add(stem);
+    for (let j = 0; j < 3; j++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13,7,5), new THREE.MeshStandardMaterial({color:'#71964b'}));
+      leaf.scale.set(1.5,.45,.55); leaf.position.set((j-1)*.11,.34+j*.07,(j%2?-.1:.1)); crop.add(leaf);
+    }
+    farmPlot.add(crop); farmRows.push(crop);
+  }
+}
+createFarmCrops();
+let farmReady = true;
+let farmRegrowTimer = 0;
+const farmActionButton = document.createElement('button');
+farmActionButton.id = 'farm-action-button';
+farmActionButton.type = 'button';
+farmActionButton.textContent = '🌱 حصاد المحصول';
+farmActionButton.style.cssText = 'display:none;position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:85;border:1px solid #d9b879;border-radius:12px;padding:11px 18px;background:#526b42;color:#fff8e8;font-weight:800;box-shadow:0 5px 18px #0007;cursor:pointer;touch-action:manipulation;';
+document.body.appendChild(farmActionButton);
+function harvestVillageCrop() {
+  const message = document.getElementById('shop-message');
+  if (!farmReady) { if (message) message.textContent = 'المحصول ينمو من جديد، عد بعد قليل.'; return; }
+  if (villageInventory.farmingKit < 1) {
+    if (message) message.textContent = 'تحتاج إلى شراء عدة زراعية من متجر القرية أولاً.';
+    villageShop.style.display = 'block'; refreshVillageShop(); return;
+  }
+  villageInventory.farmingKit--;
+  villageReward += 15;
+  villageReputation += 5;
+  farmReady = false;
+  farmRegrowTimer = 35;
+  farmRows.forEach(crop => { crop.visible = false; });
+  saveVillageQuest(); refreshVillageQuestPanel();
+  if (message) message.textContent = 'أحسنت! حصدت المحصول وحصلت على 15 نقطة و5 سمعة.';
+  refreshVillageShop();
+}
+farmActionButton.addEventListener('click', harvestVillageCrop);
+function updateFarmInteraction(dt) {
+  const distance = Math.hypot(player.position.x - farmPlot.position.x, player.position.z - farmPlot.position.z);
+  farmActionButton.style.display = distance < 4.5 ? 'block' : 'none';
+  if (!farmReady) {
+    farmRegrowTimer -= dt;
+    if (farmRegrowTimer <= 0) {
+      farmReady = true;
+      farmRows.forEach(crop => { crop.visible = true; });
+    }
+  }
+}
 const villageShopItems = [
   { id:'waterskin', name:'قِربة ماء', description:'قِربة تقليدية لحمل الماء أثناء التجوال.', price:20, icon:'💧' },
   { id:'farmingKit', name:'عدة زراعية', description:'أدوات بسيطة تساعد أهل المزارع.', price:35, icon:'🌾' },
@@ -328,6 +391,7 @@ document.getElementById('resident-talk-button').addEventListener('click', () => 
   } else talkToNearestResident();
 });
 window.addEventListener('keydown', event => {
+  if (event.code === 'KeyF' && !event.repeat && Math.hypot(player.position.x - farmPlot.position.x, player.position.z - farmPlot.position.z) < 4.5) harvestVillageCrop();
   if (event.code === 'KeyG' && !event.repeat) {
     if (residentConversation) {
       residentConversation = false;
@@ -394,6 +458,7 @@ main = main.replace(
   `    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);
     for (const person of townspeople) updateTownsperson(person, dt);
     updateResidentInteraction();
+    updateFarmInteraction(dt);
     updateNPCs(dt); updateTraffic(dt); updatePolice(dt);`
 );
 main = main.replace(
