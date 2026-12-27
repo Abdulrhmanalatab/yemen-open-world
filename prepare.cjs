@@ -146,9 +146,19 @@ for (const person of [
   makeNPC(8, -12, '#455b62', '#986747', 1, 1.02)
 ]) townspeople.push(person);
 townspeople.push(teaSellerNPC, craftsmanNPC, guardNPC);
-for (const person of townspeople) {
-  person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
-  person.userData.roam.role = 'resident';
+for (let residentIndex = 0; residentIndex < townspeople.length; residentIndex++) {
+  const person = townspeople[residentIndex];
+  person.userData.roam = {
+    home: person.position.clone(),
+    routeSeed: residentIndex + 1,
+    routeIndex: -1,
+    route: null,
+    target: null,
+    wait: 1 + (residentIndex % 5) * .55,
+    moving: false,
+    phaseOffset: residentIndex * 1.7,
+    role: residentIndex % 4 === 0 ? 'market' : residentIndex % 4 === 1 ? 'worker' : residentIndex % 4 === 2 ? 'neighbor' : 'guard'
+  };
 }
 // Lightweight resident interaction: keyboard and touch-friendly dialogue prompt.
 const residentTalk = document.createElement('section');
@@ -450,35 +460,57 @@ function updateResidentInteraction() {
 }
 function updateTownsperson(person, dt) {
   const roam = person.userData.roam;
-  roam.timer -= dt;
-  if (roam.timer <= 0) {
-    roam.moving = !roam.moving;
-    roam.timer = roam.moving ? 1.4 + Math.random() * 2.2 : 1.5 + Math.random() * 3.5;
-    if (roam.moving) roam.angle = Math.random() * Math.PI * 2;
-  }
-  if (roam.moving) {
-    const nextX = person.position.x + Math.sin(roam.angle) * dt * .62;
-    const nextZ = person.position.z + Math.cos(roam.angle) * dt * .62;
-    const dx = nextX - roam.home.x, dz = nextZ - roam.home.z;
-    if (dx * dx + dz * dz > 25) roam.angle += Math.PI * .8;
-    else { person.position.x = nextX; person.position.z = nextZ; }
-    person.rotation.y = Math.atan2(Math.sin(roam.angle), Math.cos(roam.angle));
-  }
+  const step = Math.max(0, Math.min(dt || 0, .08));
   const px = player.position.x - person.position.x;
   const pz = player.position.z - person.position.z;
   const playerDistance = Math.hypot(px, pz);
   if (playerDistance < 5.5) {
-    person.rotation.y = Math.atan2(px, pz);
     roam.moving = false;
-  }
-  animateHumanoid(person, dt, roam.moving, .72);
-  if (playerDistance < 5.5) {
+    person.rotation.y = Math.atan2(px, pz);
+    animateHumanoid(person, step, false, .72);
     const rig = person.userData.rig;
     if (rig) {
-      rig.arms[0].rotation.z = -.18 + Math.sin(roam.timer * 3) * .12;
-      rig.arms[1].rotation.z = .18 - Math.sin(roam.timer * 3) * .12;
+      const gesture = Math.sin(performance.now() * .002 + roam.phaseOffset);
+      rig.arms[0].rotation.z = -.2 + gesture * .12;
+      rig.arms[1].rotation.z = .2 - gesture * .12;
+      rig.head.rotation.y = Math.sin(performance.now() * .0013 + roam.phaseOffset) * .12;
     }
+    return;
   }
+  if (!roam.route || !roam.route.length) {
+    const radius = 2.2 + (roam.routeSeed % 4) * .55;
+    roam.route = [0, 1, 2, 3].map(n => {
+      const angle = (n / 4) * Math.PI * 2 + roam.routeSeed * .73;
+      return { x: roam.home.x + Math.sin(angle) * radius, z: roam.home.z + Math.cos(angle) * radius };
+    });
+  }
+  if (roam.wait > 0) {
+    roam.wait -= step;
+    roam.moving = false;
+    animateHumanoid(person, step, false, .72);
+    return;
+  }
+  if (!roam.target) {
+    roam.routeIndex = (roam.routeIndex + 1) % roam.route.length;
+    roam.target = roam.route[roam.routeIndex];
+    roam.moving = true;
+  }
+  const dx = roam.target.x - person.position.x;
+  const dz = roam.target.z - person.position.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < .42) {
+    roam.target = null;
+    roam.wait = 1.8 + ((roam.routeSeed + roam.routeIndex) % 4) * .85;
+    roam.moving = false;
+  } else {
+    const speed = .42 + (roam.routeSeed % 3) * .07;
+    const move = Math.min(distance, speed * step);
+    person.position.x += dx / distance * move;
+    person.position.z += dz / distance * move;
+    person.rotation.y = Math.atan2(dx, dz);
+    roam.moving = true;
+  }
+  animateHumanoid(person, step, roam.moving, .72);
 }
 `;
 if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not found; refusing unsafe patch');
