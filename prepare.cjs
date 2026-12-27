@@ -148,6 +148,7 @@ for (const person of [
 townspeople.push(teaSellerNPC, craftsmanNPC, guardNPC);
 for (const person of townspeople) {
   person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
+  person.userData.roam.role = 'resident';
 }
 function updateTownsperson(person, dt) {
   const roam = person.userData.roam;
@@ -164,6 +165,18 @@ function updateTownsperson(person, dt) {
     if (dx * dx + dz * dz > 25) roam.angle += Math.PI * .8;
     else { person.position.x = nextX; person.position.z = nextZ; }
     person.rotation.y = Math.atan2(Math.sin(roam.angle), Math.cos(roam.angle));
+  }
+  const px = player.position.x - person.position.x;
+  const pz = player.position.z - person.position.z;
+  const playerDistance = Math.hypot(px, pz);
+  if (playerDistance < 5.5) {
+    person.rotation.y = Math.atan2(px, pz);
+    roam.moving = false;
+    const rig = person.userData.rig;
+    if (rig) {
+      rig.arms[0].rotation.z = -.18 + Math.sin(roam.timer * 3) * .12;
+      rig.arms[1].rotation.z = .18 - Math.sin(roam.timer * 3) * .12;
+    }
   }
   animateHumanoid(person, dt, roam.moving, .72);
 }
