@@ -156,6 +156,55 @@ residentTalk.id = 'resident-talk-ui';
 residentTalk.style.cssText = 'position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;display:none;width:min(420px,calc(100vw - 28px));padding:13px 15px;border:1px solid rgba(235,205,150,.55);border-radius:14px;background:rgba(25,27,24,.92);color:#fff4dc;font:14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px #0008;backdrop-filter:blur(8px);text-align:center;';
 residentTalk.innerHTML = '<div id="resident-talk-name" style="font-weight:800;color:#e9c58a;margin-bottom:3px">أحد سكان القرية</div><div id="resident-talk-line">اقترب للتحدث</div><button id="resident-talk-button" type="button" style="margin-top:9px;border:0;border-radius:9px;padding:8px 18px;background:#c79b59;color:#21180e;font-weight:800">تحدث · G</button>';
 document.body.appendChild(residentTalk);
+const openShopButton = document.createElement('button');
+openShopButton.id = 'open-village-shop';
+openShopButton.type = 'button';
+openShopButton.textContent = '🛒 تصفح المتجر';
+openShopButton.style.cssText = 'display:none;margin:8px auto 0;border:1px solid #d9b879;border-radius:9px;padding:8px 16px;background:#455744;color:#fff4dc;font-weight:800;cursor:pointer;touch-action:manipulation;';
+residentTalk.appendChild(openShopButton);
+const villageShop = document.createElement('section');
+villageShop.id = 'village-shop';
+villageShop.style.cssText = 'display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:120;width:min(390px,calc(100vw - 28px));max-height: min(76vh,620px);overflow:auto;padding:16px;border:1px solid rgba(224,190,130,.65);border-radius:16px;background:rgba(27,30,26,.97);color:#fff1d5;font:14px/1.55 system-ui,sans-serif;box-shadow:0 14px 50px #000b;';
+villageShop.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="font-size:17px;color:#e9c58a">متجر القرية</strong><button id="close-village-shop" type="button" style="border:0;border-radius:8px;padding:6px 10px;background:#51463a;color:#fff">إغلاق ✕</button></div><div style="margin:8px 0 12px;color:#e7d8bd">رصيدك: <b id="shop-balance" style="color:#f3d28e">★ 0</b></div><div id="shop-items" style="display:grid;gap:9px"></div><div style="margin-top:12px;padding-top:10px;border-top:1px solid #ffffff25"><strong style="color:#e9c58a">حقيبتك</strong><div id="shop-inventory" style="margin-top:5px;color:#e4ddce"></div></div><div id="shop-message" role="status" style="min-height:22px;margin-top:8px;color:#f3d28e"></div>';
+document.body.appendChild(villageShop);
+const villageShopItems = [
+  { id:'waterskin', name:'قِربة ماء', description:'قِربة تقليدية لحمل الماء أثناء التجوال.', price:20, icon:'💧' },
+  { id:'farmingKit', name:'عدة زراعية', description:'أدوات بسيطة تساعد أهل المزارع.', price:35, icon:'🌾' },
+  { id:'lantern', name:'فانوس زيتي', description:'فانوس تراثي للرحلات بعد الغروب.', price:50, icon:'🏮' }
+];
+function refreshVillageShop() {
+  const balance = document.getElementById('shop-balance');
+  const inventory = document.getElementById('shop-inventory');
+  const items = document.getElementById('shop-items');
+  if (!balance || !inventory || !items) return;
+  balance.textContent = '★ ' + villageReward;
+  inventory.textContent = villageShopItems.map(item => item.name + ': ' + villageInventory[item.id]).join(' · ');
+  items.innerHTML = villageShopItems.map(item => '<article style="padding:10px;border:1px solid #ffffff25;border-radius:11px;background:#ffffff08"><div style="display:flex;justify-content:space-between;gap:8px"><strong>'+item.icon+' '+item.name+'</strong><b style="color:#f3d28e">'+item.price+' ★</b></div><div style="font-size:12px;color:#d8cfbf;margin:4px 0 8px">'+item.description+'</div><button type="button" data-buy-item="'+item.id+'" style="width:100%;border:0;border-radius:8px;padding:8px;background:#c79b59;color:#21180e;font-weight:800;cursor:pointer;touch-action:manipulation">شراء</button></article>').join('');
+}
+function buyVillageItem(itemId) {
+  const item = villageShopItems.find(entry => entry.id === itemId);
+  const message = document.getElementById('shop-message');
+  if (!item || !message) return;
+  if (villageReward < item.price) {
+    message.textContent = 'رصيدك غير كافٍ لشراء ' + item.name + '.';
+    return;
+  }
+  villageReward -= item.price;
+  villageInventory[item.id] = (villageInventory[item.id] || 0) + 1;
+  saveVillageQuest();
+  refreshVillageQuestPanel();
+  refreshVillageShop();
+  message.textContent = 'تم شراء ' + item.name + ' وإضافته إلى حقيبتك.';
+}
+openShopButton.addEventListener('click', () => {
+  refreshVillageShop();
+  villageShop.style.display = 'block';
+});
+document.getElementById('close-village-shop').addEventListener('click', () => { villageShop.style.display = 'none'; });
+document.getElementById('shop-items').addEventListener('click', event => {
+  const button = event.target.closest('[data-buy-item]');
+  if (button) buyVillageItem(button.getAttribute('data-buy-item'));
+});
 let nearbyResident = null;
 let residentConversation = false;
 const residentLines = {
@@ -181,14 +230,20 @@ const VILLAGE_QUEST_KEY = 'yemen-open-world-village-quest-v1';
 let villageQuestState = 0;
 let villageReward = 0;
 let villageReputation = 0;
+let villageInventory = { waterskin: 0, farmingKit: 0, lantern: 0 };
 try {
   const savedQuest = JSON.parse(localStorage.getItem(VILLAGE_QUEST_KEY) || '{}');
   villageQuestState = Math.max(0, Math.min(4, Number(savedQuest.state) || 0));
   villageReward = Math.max(0, Number(savedQuest.reward) || 0);
   villageReputation = Math.max(0, Number(savedQuest.reputation) || 0);
+  if (savedQuest.inventory && typeof savedQuest.inventory === 'object') {
+    villageInventory.waterskin = Math.max(0, Number(savedQuest.inventory.waterskin) || 0);
+    villageInventory.farmingKit = Math.max(0, Number(savedQuest.inventory.farmingKit) || 0);
+    villageInventory.lantern = Math.max(0, Number(savedQuest.inventory.lantern) || 0);
+  }
 } catch (_) { villageQuestState = 0; villageReward = 0; villageReputation = 0; }
 function saveVillageQuest() {
-  try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward, reputation: villageReputation })); } catch (_) {}
+  try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward, reputation: villageReputation, inventory: villageInventory })); } catch (_) {}
 }
 function getVillageRank() {
   if (villageReputation >= 100) return 'وجه من وجهاء القرية';
@@ -258,6 +313,7 @@ function talkToNearestResident() {
   } else if (kind === 'shop' && villageQuestState === 4) {
     line = 'شكراً على مساعدتك. أنت صديق موثوق لأهل القرية.';
   }
+  openShopButton.style.display = kind === 'shop' ? 'block' : 'none';
   document.getElementById('resident-talk-name').textContent = ({tea:'بائع الشاي',craft:'الحرفي',guard:'حارس القرية',farmer:'المزارع',shop:'صاحب المتجر',villager:'أحد أهل القرية',resident:'أحد سكان القرية'})[kind];
   document.getElementById('resident-talk-line').textContent = line;
   residentConversation = true;
@@ -266,6 +322,7 @@ function talkToNearestResident() {
 document.getElementById('resident-talk-button').addEventListener('click', () => {
   if (residentConversation) {
     residentConversation = false;
+    openShopButton.style.display = 'none';
     document.getElementById('resident-talk-button').textContent = 'تحدث · G';
     document.getElementById('resident-talk-line').textContent = 'يمكنك التحدث مجدداً ما دمت قريباً.';
   } else talkToNearestResident();
