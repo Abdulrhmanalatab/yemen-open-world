@@ -150,6 +150,76 @@ for (const person of townspeople) {
   person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
   person.userData.roam.role = 'resident';
 }
+// Lightweight resident interaction: keyboard and touch-friendly dialogue prompt.
+const residentTalk = document.createElement('section');
+residentTalk.id = 'resident-talk-ui';
+residentTalk.style.cssText = 'position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;display:none;width:min(420px,calc(100vw - 28px));padding:13px 15px;border:1px solid rgba(235,205,150,.55);border-radius:14px;background:rgba(25,27,24,.92);color:#fff4dc;font:14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px #0008;backdrop-filter:blur(8px);text-align:center;';
+residentTalk.innerHTML = '<div id="resident-talk-name" style="font-weight:800;color:#e9c58a;margin-bottom:3px">أحد سكان القرية</div><div id="resident-talk-line">اقترب للتحدث</div><button id="resident-talk-button" type="button" style="margin-top:9px;border:0;border-radius:9px;padding:8px 18px;background:#c79b59;color:#21180e;font-weight:800">تحدث · G</button>';
+document.body.appendChild(residentTalk);
+let nearbyResident = null;
+let residentConversation = false;
+const residentLines = {
+  tea: ['مرحباً بك! لدينا شاي يمني ساخن، خذ قسطاً من الراحة.','الشاي العدني على أصوله، تفضل بالجلوس.'],
+  craft: ['أعمل على صناعة الأدوات يدوياً؛ لكل قطعة حكاية.','هذه الحرفة ورثناها عن آبائنا، ونحافظ عليها.'],
+  guard: ['أهلاً بك. حافظ على سلامتك وأخبرني إن رأيت أمراً مريباً.','الطريق إلى المرتفعات يحتاج إلى انتباه.'],
+  farmer: ['الأرض تعطي من يعتني بها؛ هذا موسم الزراعة.','نزرع ونحصد، والحمد لله على خير هذه الأرض.'],
+  shop: ['مرحباً، ابحث عن حاجتك وسأساعدك.','أهلاً بك في السوق، ماذا تحتاج؟'],
+  villager: ['حيّاك الله في قريتنا، نورت المكان.','مرحباً بالضيف، هل هذه زيارتك الأولى؟'],
+  resident: ['مرحباً بك في قريتنا اليمنية.','حيّاك الله، أتمنى لك يوماً طيباً.']
+};
+function getResidentKind(person) {
+  if (person === teaSellerNPC) return 'tea';
+  if (person === craftsmanNPC) return 'craft';
+  if (person === guardNPC) return 'guard';
+  if (person === farmerNPC) return 'farmer';
+  if (person === shopkeeper) return 'shop';
+  if (person === villager) return 'villager';
+  return 'resident';
+}
+function talkToNearestResident() {
+  if (!nearbyResident) return;
+  const kind = getResidentKind(nearbyResident);
+  const lines = residentLines[kind] || residentLines.resident;
+  const line = lines[Math.floor(Math.random() * lines.length)];
+  document.getElementById('resident-talk-name').textContent = ({tea:'بائع الشاي',craft:'الحرفي',guard:'حارس القرية',farmer:'المزارع',shop:'صاحب المتجر',villager:'أحد أهل القرية',resident:'أحد سكان القرية'})[kind];
+  document.getElementById('resident-talk-line').textContent = line;
+  residentConversation = true;
+  document.getElementById('resident-talk-button').textContent = 'إنهاء الحديث · G';
+}
+document.getElementById('resident-talk-button').addEventListener('click', () => {
+  if (residentConversation) {
+    residentConversation = false;
+    document.getElementById('resident-talk-button').textContent = 'تحدث · G';
+    document.getElementById('resident-talk-line').textContent = 'يمكنك التحدث مجدداً ما دمت قريباً.';
+  } else talkToNearestResident();
+});
+window.addEventListener('keydown', event => {
+  if (event.code === 'KeyG' && !event.repeat) {
+    if (residentConversation) {
+      residentConversation = false;
+      document.getElementById('resident-talk-button').textContent = 'تحدث · G';
+      document.getElementById('resident-talk-line').textContent = 'اقترب للتحدث';
+    } else talkToNearestResident();
+  }
+});
+function updateResidentInteraction() {
+  let nearest = null, nearestDistance = 4.2;
+  for (const person of [villager, shopkeeper, farmerNPC, ...townspeople]) {
+    const distance = Math.hypot(player.position.x - person.position.x, player.position.z - person.position.z);
+    if (distance < nearestDistance) { nearest = person; nearestDistance = distance; }
+  }
+  nearbyResident = nearest;
+  if (!nearest) {
+    residentTalk.style.display = 'none';
+    residentConversation = false;
+    return;
+  }
+  residentTalk.style.display = 'block';
+  if (!residentConversation) {
+    document.getElementById('resident-talk-name').textContent = 'سكان القرية';
+    document.getElementById('resident-talk-line').textContent = 'اضغط G أو الزر للتحدث مع ' + ({tea:'بائع الشاي',craft:'الحرفي',guard:'الحارس',farmer:'المزارع',shop:'صاحب المتجر',villager:'أحد السكان'})[getResidentKind(nearest)];
+  }
+}
 function updateTownsperson(person, dt) {
   const roam = person.userData.roam;
   roam.timer -= dt;
@@ -187,7 +257,8 @@ if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not fou
 main = main.replace(oldPlayer, newPlayer);
 main = main.replace(
   "    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);",
-  "    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);\n    for (const person of townspeople) updateTownsperson(person, dt);\n    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);"
+  "    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);\n    for (const person of townspeople) updateTownsperson(person, dt);
+    updateResidentInteraction();\n    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);"
 );
 main = main.replace(
   "    villager.children[0].position.y = 1.28 + Math.abs(Math.sin(villagerWalkClock)) * .045;",
