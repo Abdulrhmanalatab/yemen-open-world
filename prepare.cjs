@@ -540,10 +540,25 @@ function drinkFromWaterskin() {
   refreshHydrationUI();
 }
 drinkWaterButton.addEventListener('click', drinkFromWaterskin);
-function updateHydration(dt) {
-  playerHydration = Math.max(0, playerHydration - dt * .012);
+let hydrationUiElapsed = 0;
+let hydrationSaveElapsed = 0;
+function persistHydration() {
   try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
-  refreshHydrationUI();
+}
+window.addEventListener('pagehide', persistHydration);
+function updateHydration(dt) {
+  const step = Math.max(0, Math.min(dt || 0, .1));
+  playerHydration = Math.max(0, playerHydration - step * .012);
+  hydrationUiElapsed += step;
+  hydrationSaveElapsed += step;
+  if (hydrationUiElapsed >= .25) {
+    hydrationUiElapsed = 0;
+    refreshHydrationUI();
+  }
+  if (hydrationSaveElapsed >= 5) {
+    hydrationSaveElapsed = 0;
+    persistHydration();
+  }
 }
 refreshHydrationUI();
 `;
