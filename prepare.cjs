@@ -500,7 +500,7 @@ main = main.replace(
   "    farmerNPC.children[0].position.y = 1.28 + Math.abs(Math.sin(farmerWalkClock)) * .035;",
   "    animateHumanoid(farmerNPC, dt, true, .85);"
 );
-// Hydration system: the shop's waterskin is a usable survival item.
+main += String.raw`// Hydration system: the shop's waterskin is a usable survival item.
 const HYDRATION_KEY = 'yemen-open-world-hydration-v1';
 let playerHydration = 100;
 try { const savedHydration = Number(localStorage.getItem(HYDRATION_KEY)); if (Number.isFinite(savedHydration) && savedHydration >= 0 && savedHydration <= 100) playerHydration = savedHydration; } catch (_) {}
@@ -538,6 +538,15 @@ function drinkFromWaterskin() {
   saveVillageQuest();
   refreshVillageShop();
   refreshHydrationUI();
+}
+drinkWaterButton.addEventListener('click', drinkFromWaterskin);
+function updateHydration(dt) {
+  playerHydration = Math.max(0, playerHydration - dt * .012);
+  try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
+  refreshHydrationUI();
+}
+refreshHydrationUI();
+`;
 }
 drinkWaterButton.addEventListener('click', drinkFromWaterskin);
 function updateHydration(dt) {
