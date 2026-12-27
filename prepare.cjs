@@ -1,11 +1,162 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const encoded = fs.readFileSync(path.join(__dirname, 'bundle.b64'), 'utf8').trim();
+const root = __dirname;
+const encoded = fs.readFileSync(path.join(root, 'bundle.b64'), 'utf8').trim();
 const files = JSON.parse(zlib.gunzipSync(Buffer.from(encoded, 'base64')).toString('utf8'));
 for (const [name, content] of Object.entries(files)) {
-  const target = path.join(__dirname, name);
+  const target = path.join(root, name);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, content, 'utf8');
 }
-console.log('Restored ' + Object.keys(files).length + ' game source files.');
+const mainPath = path.join(root, 'src/main.js');
+let main = fs.readFileSync(mainPath, 'utf8');
+const oldPlayer = `// Player character.
+const player = new THREE.Group();
+player.position.set(3, 0, 42); scene.add(player);
+const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(.43, .85, 4, 8), material('#344d49'));
+playerBody.position.y = 1.4; playerBody.castShadow = true; player.add(playerBody);
+const playerHead = new THREE.Mesh(new THREE.SphereGeometry(.34, 12, 10), M.skin);
+playerHead.position.y = 2.25; player.add(playerHead);
+const playerHeadwear = new THREE.Mesh(new THREE.CylinderGeometry(.38, .4, .16, 12), M.white);
+playerHeadwear.position.y = 2.02; player.add(playerHeadwear);
+const legs = [];
+for (const x of [-.2, .2]) {
+  const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.15, .62, 3, 6), M.dark);
+  leg.position.set(x, .45, 0); player.add(leg); legs.push(leg);
+}
+
+// Two villagers, one near the path and one patrolling the market.
+function makeNPC(x, z, clothes) {
+  const g = new THREE.Group(); g.position.set(x, 0, z);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(.37, .8, 4, 8), material(clothes));
+  body.position.y = 1.28; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.3, 10, 8), M.skin);
+  head.position.y = 2.08; g.add(head);
+  world.add(g); return g;
+}
+const villager = makeNPC(9, 13, '#8a6a43');
+const shopkeeper = makeNPC(50, 8, '#53634b');
+const farmerNPC = makeNPC(-18, 20, '#6b7350');`;
+const newPlayer = `// Detailed Yemeni human characters with articulated limbs, layered clothing and facial features.
+function makeHumanoid(clothes = '#344d49', skinTone = '#986747', headStyle = 0, bodyScale = 1) {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: skinTone, roughness: .82 });
+  const cloth = new THREE.MeshStandardMaterial({ color: clothes, roughness: .92 });
+  const trim = new THREE.MeshStandardMaterial({ color: headStyle % 2 ? '#b58b4e' : '#d8c49b', roughness: .9 });
+  const darkCloth = new THREE.MeshStandardMaterial({ color: '#282b2a', roughness: .95 });
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: '#eee8dc', roughness: .45 });
+  const iris = new THREE.MeshStandardMaterial({ color: '#34251d', roughness: .35 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: '#3b3028', roughness: .95 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.34 * bodyScale, .66 * bodyScale, 6, 10), cloth);
+  torso.position.y = 1.28 * bodyScale; torso.castShadow = true; g.add(torso);
+  const tunic = new THREE.Mesh(new THREE.CylinderGeometry(.39 * bodyScale, .46 * bodyScale, 1.15 * bodyScale, 12), cloth);
+  tunic.position.y = 1.05 * bodyScale; tunic.castShadow = true; g.add(tunic);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(.16 * bodyScale, .035 * bodyScale, 6, 14), trim);
+  collar.rotation.x = Math.PI / 2; collar.position.y = 1.73 * bodyScale; g.add(collar);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(.39 * bodyScale, .39 * bodyScale, .09 * bodyScale, 12), trim);
+  belt.position.y = .83 * bodyScale; g.add(belt);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.275 * bodyScale, 20, 16), skin);
+  head.scale.set(1, 1.12, .94); head.position.y = 2.03 * bodyScale; head.castShadow = true; g.add(head);
+  // Ears, nose, eyes, brows and mouth make faces readable at normal gameplay distance.
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(.075 * bodyScale, 10, 8), skin);
+    ear.position.set(side * .265 * bodyScale, 2.02 * bodyScale, 0); g.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.043 * bodyScale, 10, 8), eyeWhite);
+    eye.position.set(side * .105 * bodyScale, 2.075 * bodyScale, .235 * bodyScale); g.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(.021 * bodyScale, 8, 6), iris);
+    pupil.position.set(side * .105 * bodyScale, 2.075 * bodyScale, .272 * bodyScale); g.add(pupil);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(.105 * bodyScale, .025 * bodyScale, .035 * bodyScale), darkCloth);
+    brow.position.set(side * .105 * bodyScale, 2.145 * bodyScale, .23 * bodyScale); brow.rotation.z = side * -.08; g.add(brow);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(.055 * bodyScale, 10, 8), skin);
+  nose.scale.set(.72, 1.35, .9); nose.position.set(0, 2.005 * bodyScale, .27 * bodyScale); g.add(nose);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(.095 * bodyScale, .018 * bodyScale, .018 * bodyScale), darkCloth);
+  mouth.position.set(0, 1.925 * bodyScale, .245 * bodyScale); g.add(mouth);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(.28 * bodyScale, 14, 10), darkCloth);
+  hair.scale.set(1, .48, .98); hair.position.set(0, 2.22 * bodyScale, -.015 * bodyScale); g.add(hair);
+  const wrap = new THREE.Mesh(new THREE.SphereGeometry(.31 * bodyScale, 16, 10), trim);
+  wrap.scale.set(1.12, .38, 1.08); wrap.position.y = 2.25 * bodyScale; g.add(wrap);
+  // Folded cloth strips across the head wrap.
+  for (let i = -1; i <= 1; i++) {
+    const fold = new THREE.Mesh(new THREE.BoxGeometry(.045 * bodyScale, .018 * bodyScale, .42 * bodyScale), darkCloth);
+    fold.position.set(i * .105 * bodyScale, 2.34 * bodyScale, .015 * bodyScale); fold.rotation.x = -.12; g.add(fold);
+  }
+  const arms = [], legs = [];
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(.16 * bodyScale, 12, 10), cloth);
+    shoulder.position.set(side * .39 * bodyScale, 1.55 * bodyScale, 0); g.add(shoulder);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.105 * bodyScale, .48 * bodyScale, 5, 8), cloth);
+    arm.position.set(side * .43 * bodyScale, 1.23 * bodyScale, 0); arm.rotation.z = side * -.09; arm.castShadow = true; g.add(arm); arms.push(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.09 * bodyScale, 10, 8), skin);
+    hand.position.set(side * .43 * bodyScale, .91 * bodyScale, .015 * bodyScale); g.add(hand);
+    const leg = new THREE.Group(); leg.position.set(side * .19 * bodyScale, .62 * bodyScale, 0); g.add(leg);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(.13 * bodyScale, .42 * bodyScale, 5, 8), darkCloth);
+    thigh.position.y = -.19 * bodyScale; leg.add(thigh);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(.24 * bodyScale, .12 * bodyScale, .34 * bodyScale), shoeMat);
+    shoe.position.set(0, -.49 * bodyScale, .075 * bodyScale); leg.add(shoe);
+    legs.push(leg);
+  }
+  // Traditional Yemeni jambiya sheath on the front of the belt.
+  const sheath = new THREE.Mesh(new THREE.BoxGeometry(.13 * bodyScale, .27 * bodyScale, .075 * bodyScale), darkCloth);
+  sheath.position.set(0, .72 * bodyScale, .42 * bodyScale); sheath.rotation.z = -.12; g.add(sheath);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(.035 * bodyScale, .045 * bodyScale, .12 * bodyScale, 8), trim);
+  handle.position.set(0, .9 * bodyScale, .43 * bodyScale); g.add(handle);
+  g.userData.rig = { torso, head, arms, legs, phase: Math.random() * Math.PI * 2 };
+  g.scale.setScalar(bodyScale);
+  return g;
+}
+function animateHumanoid(person, dt, moving = false, speed = 1) {
+  const rig = person.userData.rig; if (!rig) return;
+  rig.phase += dt * (moving ? 8 * speed : 1.5);
+  const swing = moving ? Math.sin(rig.phase) * .48 : Math.sin(rig.phase) * .025;
+  rig.legs[0].rotation.x = swing; rig.legs[1].rotation.x = -swing;
+  rig.arms[0].rotation.x = -swing * .72; rig.arms[1].rotation.x = swing * .72;
+  rig.torso.position.y = 1.28 + (moving ? Math.abs(Math.sin(rig.phase * 2)) * .025 : Math.sin(rig.phase) * .012);
+  rig.head.rotation.y = Math.sin(rig.phase * .35) * .07;
+  rig.torso.rotation.z = moving ? Math.sin(rig.phase) * .025 : Math.sin(rig.phase) * .008;
+}
+// Player and townspeople use different faces, clothing palettes and body proportions.
+const player = makeHumanoid('#354b48', '#9b6c4d', 0, 1.02);
+player.position.set(3, 0, 42); scene.add(player);
+const legs = player.userData.rig.legs;
+const townspeople = [];
+function makeNPC(x, z, clothes, skinTone = '#986747', style = 0, scale = 1) {
+  const g = makeHumanoid(clothes, skinTone, style, scale);
+  g.position.set(x, 0, z); world.add(g); return g;
+}
+const villager = makeNPC(9, 13, '#80603e', '#966344', 1, 1.0);
+const shopkeeper = makeNPC(50, 8, '#52674e', '#b27d59', 2, 1.02);
+const farmerNPC = makeNPC(-18, 20, '#6c7650', '#80553d', 0, 1.04);
+for (const person of [
+  makeNPC(43, 13, '#a17a50', '#a36f4e', 1, .98),
+  makeNPC(56, 16, '#354f5a', '#8a5d42', 2, 1.01),
+  makeNPC(36, 7, '#78624b', '#b27d59', 0, .96),
+  makeNPC(14, 29, '#52634a', '#986747', 1, 1.03),
+  makeNPC(-5, 14, '#9a754f', '#744a36', 2, .99),
+  makeNPC(-28, 25, '#6b5145', '#a87552', 0, 1.02),
+  makeNPC(25, -7, '#475b59', '#9c684b', 1, .97)
+]) townspeople.push(person);
+`;
+if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not found; refusing unsafe patch');
+main = main.replace(oldPlayer, newPlayer);
+main = main.replace(
+  "    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);",
+  "    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);\n    for (const person of townspeople) animateHumanoid(person, dt, false);\n    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);"
+);
+main = main.replace(
+  "    villager.children[0].position.y = 1.28 + Math.abs(Math.sin(villagerWalkClock)) * .045;",
+  "    animateHumanoid(villager, dt, true, 1.05);"
+);
+main = main.replace(
+  "    farmerNPC.children[0].position.y = 1.28 + Math.abs(Math.sin(farmerWalkClock)) * .035;",
+  "    animateHumanoid(farmerNPC, dt, true, .85);"
+);
+fs.writeFileSync(mainPath, main, 'utf8');
+const htmlPath = path.join(root, 'index.html');
+let html = fs.readFileSync(htmlPath, 'utf8');
+html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
+html = html.replace('النسخة التجريبية — المرحلة الأولى', 'Yemen Open World · عالم مفتوح');
+html = html.replace('DEMO 2.0 · قصة رئيسية ومهام متتابعة وعالم يمني', 'YEMEN OPEN WORLD · عالم يمني حي وشخصيات متحركة');
+fs.writeFileSync(htmlPath, html, 'utf8');
+console.log('Restored source and applied human-character upgrade.');
