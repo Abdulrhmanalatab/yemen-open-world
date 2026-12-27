@@ -489,6 +489,7 @@ main = main.replace(
     for (const person of townspeople) updateTownsperson(person, dt);
     updateResidentInteraction();
     updateFarmInteraction(dt);
+    updateHydration(dt);
     updateNPCs(dt); updateTraffic(dt); updatePolice(dt);`
 );
 main = main.replace(
@@ -499,6 +500,53 @@ main = main.replace(
   "    farmerNPC.children[0].position.y = 1.28 + Math.abs(Math.sin(farmerWalkClock)) * .035;",
   "    animateHumanoid(farmerNPC, dt, true, .85);"
 );
+// Hydration system: the shop's waterskin is a usable survival item.
+const HYDRATION_KEY = 'yemen-open-world-hydration-v1';
+let playerHydration = 100;
+try { const savedHydration = Number(localStorage.getItem(HYDRATION_KEY)); if (Number.isFinite(savedHydration) && savedHydration >= 0 && savedHydration <= 100) playerHydration = savedHydration; } catch (_) {}
+const hydrationPanel = document.createElement('aside');
+hydrationPanel.id = 'player-hydration-panel';
+hydrationPanel.style.cssText = 'position:fixed;left:14px;top:calc(14px + env(safe-area-inset-top));z-index:72;width:min(174px,43vw);padding:9px 11px;border:1px solid rgba(224,190,130,.45);border-radius:12px;background:rgba(24,27,24,.86);color:#fff1d5;font:12px/1.5 system-ui,sans-serif;box-shadow:0 6px 20px #0005;backdrop-filter:blur(8px);pointer-events:none;';
+hydrationPanel.innerHTML = '<div style="display:flex;justify-content:space-between;gap:6px"><strong style="color:#e9c58a">💧 الترطيب</strong><b id="hydration-value">100%</b></div><div style="height:6px;background:#ffffff25;border-radius:8px;margin-top:6px;overflow:hidden"><div id="hydration-fill" style="height:100%;width:100%;background:#64b8c4;border-radius:8px;transition:width .2s"></div></div><div id="hydration-hint" style="margin-top:4px;color:#d9cbb2">حافظ على شرب الماء</div>';
+document.body.appendChild(hydrationPanel);
+const drinkWaterButton = document.createElement('button');
+drinkWaterButton.id = 'drink-water-button';
+drinkWaterButton.type = 'button';
+drinkWaterButton.textContent = '💧 اشرب من القِربة';
+drinkWaterButton.style.cssText = 'display:none;position:fixed;right:14px;bottom:calc(158px + env(safe-area-inset-bottom));z-index:86;border:1px solid #9bd5dc;border-radius:11px;padding:10px 13px;background:#31545a;color:#f0ffff;font-weight:800;box-shadow:0 5px 18px #0007;cursor:pointer;touch-action:manipulation;';
+document.body.appendChild(drinkWaterButton);
+function refreshHydrationUI() {
+  const value = document.getElementById('hydration-value');
+  const fill = document.getElementById('hydration-fill');
+  const hint = document.getElementById('hydration-hint');
+  if (value) value.textContent = Math.ceil(playerHydration) + '%';
+  if (fill) { fill.style.width = playerHydration + '%'; fill.style.background = playerHydration < 25 ? '#d47b59' : playerHydration < 55 ? '#d6ad61' : '#64b8c4'; }
+  if (hint) hint.textContent = playerHydration < 15 ? 'أنت بحاجة إلى الماء!' : playerHydration < 40 ? 'مستوى الماء منخفض' : 'حافظ على شرب الماء';
+  drinkWaterButton.style.display = villageInventory.waterskin > 0 ? 'block' : 'none';
+  drinkWaterButton.textContent = '💧 اشرب من القِربة (' + villageInventory.waterskin + ')';
+}
+function drinkFromWaterskin() {
+  if (villageInventory.waterskin < 1) return;
+  if (playerHydration >= 100) {
+    const hint = document.getElementById('hydration-hint');
+    if (hint) hint.textContent = 'لست بحاجة إلى الماء الآن.';
+    return;
+  }
+  villageInventory.waterskin--;
+  playerHydration = Math.min(100, playerHydration + 45);
+  try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
+  saveVillageQuest();
+  refreshVillageShop();
+  refreshHydrationUI();
+}
+drinkWaterButton.addEventListener('click', drinkFromWaterskin);
+function updateHydration(dt) {
+  playerHydration = Math.max(0, playerHydration - dt * .012);
+  try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
+  refreshHydrationUI();
+}
+refreshHydrationUI();
+
 fs.writeFileSync(mainPath, main, 'utf8');
 const htmlPath = path.join(root, 'index.html');
 let html = fs.readFileSync(htmlPath, 'utf8');
