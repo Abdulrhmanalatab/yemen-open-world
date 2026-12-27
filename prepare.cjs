@@ -547,14 +547,6 @@ function updateHydration(dt) {
 }
 refreshHydrationUI();
 `;
-}
-drinkWaterButton.addEventListener('click', drinkFromWaterskin);
-function updateHydration(dt) {
-  playerHydration = Math.max(0, playerHydration - dt * .012);
-  try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
-  refreshHydrationUI();
-}
-refreshHydrationUI();
 
 fs.writeFileSync(mainPath, main, 'utf8');
 const htmlPath = path.join(root, 'index.html');
