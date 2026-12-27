@@ -137,12 +137,33 @@ for (const person of [
   makeNPC(-28, 25, '#6b5145', '#a87552', 0, 1.02),
   makeNPC(25, -7, '#475b59', '#9c684b', 1, .97)
 ]) townspeople.push(person);
+for (const person of townspeople) {
+  person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
+}
+function updateTownsperson(person, dt) {
+  const roam = person.userData.roam;
+  roam.timer -= dt;
+  if (roam.timer <= 0) {
+    roam.moving = !roam.moving;
+    roam.timer = roam.moving ? 1.4 + Math.random() * 2.2 : 1.5 + Math.random() * 3.5;
+    if (roam.moving) roam.angle = Math.random() * Math.PI * 2;
+  }
+  if (roam.moving) {
+    const nextX = person.position.x + Math.sin(roam.angle) * dt * .62;
+    const nextZ = person.position.z + Math.cos(roam.angle) * dt * .62;
+    const dx = nextX - roam.home.x, dz = nextZ - roam.home.z;
+    if (dx * dx + dz * dz > 16) roam.angle += Math.PI * .8;
+    else { person.position.x = nextX; person.position.z = nextZ; }
+    person.rotation.y = Math.atan2(Math.sin(roam.angle), Math.cos(roam.angle));
+  }
+  animateHumanoid(person, dt, roam.moving, .72);
+}
 `;
 if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not found; refusing unsafe patch');
 main = main.replace(oldPlayer, newPlayer);
 main = main.replace(
   "    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);",
-  "    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);\n    for (const person of townspeople) animateHumanoid(person, dt, false);\n    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);"
+  "    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);\n    for (const person of townspeople) updateTownsperson(person, dt);\n    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);"
 );
 main = main.replace(
   "    villager.children[0].position.y = 1.28 + Math.abs(Math.sin(villagerWalkClock)) * .045;",
