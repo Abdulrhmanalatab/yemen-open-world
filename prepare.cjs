@@ -102,8 +102,7 @@ function makeHumanoid(clothes = '#344d49', skinTone = '#986747', headStyle = 0, 
   sheath.position.set(0, .72 * bodyScale, .42 * bodyScale); sheath.rotation.z = -.12; g.add(sheath);
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(.035 * bodyScale, .045 * bodyScale, .12 * bodyScale, 8), trim);
   handle.position.set(0, .9 * bodyScale, .43 * bodyScale); g.add(handle);
-  g.userData.rig = { torso, head, arms, legs, phase: Math.random() * Math.PI * 2 };
-  g.scale.setScalar(bodyScale);
+  g.userData.rig = { torso, head, arms, legs, baseScale: bodyScale, phase: Math.random() * Math.PI * 2 };
   return g;
 }
 function animateHumanoid(person, dt, moving = false, speed = 1) {
@@ -112,7 +111,7 @@ function animateHumanoid(person, dt, moving = false, speed = 1) {
   const swing = moving ? Math.sin(rig.phase) * .48 : Math.sin(rig.phase) * .025;
   rig.legs[0].rotation.x = swing; rig.legs[1].rotation.x = -swing;
   rig.arms[0].rotation.x = -swing * .72; rig.arms[1].rotation.x = swing * .72;
-  rig.torso.position.y = 1.28 + (moving ? Math.abs(Math.sin(rig.phase * 2)) * .025 : Math.sin(rig.phase) * .012);
+  rig.torso.position.y = 1.28 * rig.baseScale + (moving ? Math.abs(Math.sin(rig.phase * 2)) * .025 : Math.sin(rig.phase) * .012) * rig.baseScale;
   rig.head.rotation.y = Math.sin(rig.phase * .35) * .07;
   rig.head.rotation.x = moving ? -.025 : Math.sin(rig.phase * .55) * .018;
   rig.torso.rotation.z = moving ? Math.sin(rig.phase) * .025 : Math.sin(rig.phase) * .008;
