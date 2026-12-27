@@ -544,11 +544,94 @@ function updateHydration(dt) {
   playerHydration = Math.max(0, playerHydration - dt * .012);
   try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
   refreshHydrationUI();
+  updateDayNight(dt);
 }
 refreshHydrationUI();
 `;
 
 fs.writeFileSync(mainPath, main, 'utf8');
+main += String.raw`
+// Dynamic Yemeni day/night cycle. The cycle persists between visits.
+const DAY_CYCLE_KEY = 'yemen-open-world-day-phase-v1';
+let dayPhase = .34;
+try {
+  const storedPhase = Number(localStorage.getItem(DAY_CYCLE_KEY));
+  if (Number.isFinite(storedPhase) && storedPhase >= 0 && storedPhase < 1) dayPhase = storedPhase;
+} catch (_) {}
+const dayNightLights = [];
+scene.traverse(object => {
+  if (object.isDirectionalLight || object.isHemisphereLight || object.isAmbientLight) {
+    dayNightLights.push({ light: object, intensity: object.intensity, color: object.color ? object.color.clone() : null, groundColor: object.groundColor ? object.groundColor.clone() : null });
+  }
+});
+const daySky = new THREE.Color('#80b7d5');
+const nightSky = new THREE.Color('#101b32');
+const dawnSky = new THREE.Color('#d98c65');
+const dayFog = new THREE.Color('#a9c6cf');
+const nightFog = new THREE.Color('#182438');
+const dayNightClock = document.createElement('aside');
+dayNightClock.id = 'day-night-clock';
+dayNightClock.style.cssText = 'position:fixed;left:14px;top:calc(91px + env(safe-area-inset-top));z-index:71;padding:7px 10px;border:1px solid rgba(224,190,130,.35);border-radius:10px;background:rgba(24,27,24,.78);color:#fff1d5;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px #0005;pointer-events:none;backdrop-filter:blur(6px);';
+dayNightClock.textContent = '☀️ النهار';
+document.body.appendChild(dayNightClock);
+const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(3.2, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffdf9a }));
+sunOrb.name = 'yemen-world-sun';
+scene.add(sunOrb);
+const moonOrb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xe1e8f5 }));
+moonOrb.name = 'yemen-world-moon';
+scene.add(moonOrb);
+const dayNightColor = new THREE.Color();
+let dayNightElapsed = 0;
+function updateDayNight(dt) {
+  dayNightElapsed += Math.max(0, Math.min(dt || 0, .1));
+  dayPhase = (dayPhase + Math.max(0, dt || 0) / 720) % 1;
+  const hour = dayPhase * 24;
+  const sunHeight = Math.sin((hour - 6) / 12 * Math.PI);
+  const daylight = THREE.MathUtils.clamp((sunHeight + .12) / .72, 0, 1);
+  const twilight = Math.max(0, 1 - Math.abs(hour - 6) / 2.2, 1 - Math.abs(hour - 18) / 2.2);
+  const warm = THREE.MathUtils.clamp(twilight, 0, 1);
+  dayNightColor.copy(nightSky).lerp(daySky, daylight).lerp(dawnSky, warm * .58);
+  if (scene.background && scene.background.isColor) scene.background.copy(dayNightColor);
+  else scene.background = dayNightColor.clone();
+  if (scene.fog && scene.fog.color) {
+    scene.fog.color.copy(nightFog).lerp(dayFog, daylight).lerp(dawnSky, warm * .16);
+  }
+  for (const entry of dayNightLights) {
+    const light = entry.light;
+    if (light.isDirectionalLight) {
+      light.intensity = entry.intensity * (.16 + daylight * .95);
+      light.color.copy(new THREE.Color('#8297c7').lerp(new THREE.Color('#fff0d2'), daylight).lerp(new THREE.Color('#ed9a68'), warm * .45));
+      light.position.set(player.position.x - 35, 35 + daylight * 25, player.position.z - 24);
+    } else if (light.isHemisphereLight) {
+      light.intensity = entry.intensity * (.28 + daylight * .9);
+      light.color.copy(new THREE.Color('#536b9a').lerp(new THREE.Color('#c5e2f0'), daylight));
+      if (light.groundColor) light.groundColor.copy(new THREE.Color('#172034').lerp(new THREE.Color('#76634d'), daylight));
+    } else if (light.isAmbientLight) {
+      light.intensity = entry.intensity * (.22 + daylight * .82);
+      light.color.copy(new THREE.Color('#65749d').lerp(new THREE.Color('#fff0dc'), daylight));
+    }
+  }
+  const angle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
+  const orbit = 95;
+  sunOrb.position.set(player.position.x + Math.cos(angle) * orbit, Math.max(-15, Math.sin(angle) * 72), player.position.z - 48);
+  moonOrb.position.set(player.position.x + Math.cos(angle + Math.PI) * orbit, Math.max(-12, Math.sin(angle + Math.PI) * 65), player.position.z - 48);
+  sunOrb.visible = daylight > .08;
+  moonOrb.visible = daylight < .72;
+  if (typeof lanternLight !== 'undefined' && lanternLight) {
+    lanternLight.intensity = lanternOn && villageInventory.lantern > 0 ? 2.1 + (1 - daylight) * 2.7 : 0;
+    lanternLight.distance = 8 + (1 - daylight) * 5;
+  }
+  if (typeof lanternShell !== 'undefined' && lanternShell) lanternShell.visible = villageInventory.lantern > 0 && lanternOn;
+  const hourLabel = Math.floor(hour).toString().padStart(2, '0') + ':' + Math.floor((hour % 1) * 60).toString().padStart(2, '0');
+  const period = hour >= 5.5 && hour < 7 ? '🌅 الشروق' : hour >= 7 && hour < 17.5 ? '☀️ النهار' : hour >= 17.5 && hour < 19 ? '🌇 الغروب' : '🌙 الليل';
+  dayNightClock.textContent = period + ' · ' + hourLabel;
+  if (dayNightElapsed > 8) {
+    dayNightElapsed = 0;
+    try { localStorage.setItem(DAY_CYCLE_KEY, String(dayPhase)); } catch (_) {}
+  }
+}
+updateDayNight(0);
+`;
 const htmlPath = path.join(root, 'index.html');
 let html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
