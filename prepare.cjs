@@ -114,7 +114,10 @@ function animateHumanoid(person, dt, moving = false, speed = 1) {
   rig.arms[0].rotation.x = -swing * .72; rig.arms[1].rotation.x = swing * .72;
   rig.torso.position.y = 1.28 + (moving ? Math.abs(Math.sin(rig.phase * 2)) * .025 : Math.sin(rig.phase) * .012);
   rig.head.rotation.y = Math.sin(rig.phase * .35) * .07;
+  rig.head.rotation.x = moving ? -.025 : Math.sin(rig.phase * .55) * .018;
   rig.torso.rotation.z = moving ? Math.sin(rig.phase) * .025 : Math.sin(rig.phase) * .008;
+  rig.arms[0].rotation.z = -.06 + Math.sin(rig.phase * .42) * (moving ? .035 : .075);
+  rig.arms[1].rotation.z = .06 + Math.cos(rig.phase * .38) * (moving ? .035 : .075);
 }
 // Player and townspeople use different faces, clothing palettes and body proportions.
 const player = makeHumanoid('#354b48', '#9b6c4d', 0, 1.02);
@@ -128,6 +131,9 @@ function makeNPC(x, z, clothes, skinTone = '#986747', style = 0, scale = 1) {
 const villager = makeNPC(9, 13, '#80603e', '#966344', 1, 1.0);
 const shopkeeper = makeNPC(50, 8, '#52674e', '#b27d59', 2, 1.02);
 const farmerNPC = makeNPC(-18, 20, '#6c7650', '#80553d', 0, 1.04);
+const teaSellerNPC = makeNPC(47, 20, '#8a6345', '#a87552', 2, .98);
+const craftsmanNPC = makeNPC(31, 12, '#53634b', '#80553d', 1, 1.03);
+const guardNPC = makeNPC(-12, 34, '#4b5550', '#986747', 0, 1.06);
 for (const person of [
   makeNPC(43, 13, '#a17a50', '#a36f4e', 1, .98),
   makeNPC(56, 16, '#354f5a', '#8a5d42', 2, 1.01),
@@ -135,7 +141,10 @@ for (const person of [
   makeNPC(14, 29, '#52634a', '#986747', 1, 1.03),
   makeNPC(-5, 14, '#9a754f', '#744a36', 2, .99),
   makeNPC(-28, 25, '#6b5145', '#a87552', 0, 1.02),
-  makeNPC(25, -7, '#475b59', '#9c684b', 1, .97)
+  makeNPC(25, -7, '#475b59', '#9c684b', 1, .97),
+  makeNPC(61, 4, '#96704b', '#8a5d42', 2, 1.0),
+  makeNPC(-34, 18, '#5b654a', '#a36f4e', 0, .98),
+  makeNPC(8, -12, '#455b62', '#986747', 1, 1.02)
 ]) townspeople.push(person);
 for (const person of townspeople) {
   person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
@@ -152,7 +161,7 @@ function updateTownsperson(person, dt) {
     const nextX = person.position.x + Math.sin(roam.angle) * dt * .62;
     const nextZ = person.position.z + Math.cos(roam.angle) * dt * .62;
     const dx = nextX - roam.home.x, dz = nextZ - roam.home.z;
-    if (dx * dx + dz * dz > 16) roam.angle += Math.PI * .8;
+    if (dx * dx + dz * dz > 25) roam.angle += Math.PI * .8;
     else { person.position.x = nextX; person.position.z = nextZ; }
     person.rotation.y = Math.atan2(Math.sin(roam.angle), Math.cos(roam.angle));
   }
