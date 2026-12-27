@@ -545,6 +545,7 @@ function updateHydration(dt) {
   try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
   refreshHydrationUI();
   updateDayNight(dt);
+  updateWeather(dt);
 }
 refreshHydrationUI();
 `;
