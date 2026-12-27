@@ -257,8 +257,10 @@ if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not fou
 main = main.replace(oldPlayer, newPlayer);
 main = main.replace(
   "    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);",
-  "    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);\n    for (const person of townspeople) updateTownsperson(person, dt);
-    updateResidentInteraction();\n    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);"
+  `    animateHumanoid(player, dt, !inCar && (Math.abs(joy.x) + Math.abs(joy.y) > .08 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), running || keys.ShiftLeft ? 1.35 : 1);
+    for (const person of townspeople) updateTownsperson(person, dt);
+    updateResidentInteraction();
+    updateNPCs(dt); updateTraffic(dt); updatePolice(dt);`
 );
 main = main.replace(
   "    villager.children[0].position.y = 1.28 + Math.abs(Math.sin(villagerWalkClock)) * .045;",
