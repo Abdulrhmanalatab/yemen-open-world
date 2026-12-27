@@ -636,18 +636,18 @@ main += String.raw`
 // Lightweight procedural weather for a Yemeni village: clear, clouds, wind, dust and rain.
 const WEATHER_KEY = 'yemen-open-world-weather-v1';
 const yemenWeatherTypes = [
-  { id:'clear', label:'سماء صافية', icon:'☀️', duration:72 },
-  { id:'cloudy', label:'غائم جزئياً', icon:'☁️', duration:58 },
-  { id:'wind', label:'رياح نشطة', icon:'🍃', duration:48 },
-  { id:'dust', label:'غبار خفيف', icon:'🌫️', duration:38 },
-  { id:'rain', label:'أمطار موسمية', icon:'🌧️', duration:42 }
+  { id:'clear', label:'سماء صافية', icon:'☀️', duration:288 },
+  { id:'cloudy', label:'غائم جزئياً', icon:'☁️', duration:232 },
+  { id:'wind', label:'رياح نشطة', icon:'🍃', duration:192 },
+  { id:'dust', label:'غبار خفيف', icon:'🌫️', duration:152 },
+  { id:'rain', label:'أمطار موسمية', icon:'🌧️', duration:168 }
 ];
 let yemenWeatherIndex = 0, yemenWeatherRemaining = 55, yemenWeatherElapsed = 0;
 try {
   const savedWeather = JSON.parse(localStorage.getItem(WEATHER_KEY) || 'null');
   if (savedWeather && Number.isInteger(savedWeather.index) && savedWeather.index >= 0 && savedWeather.index < yemenWeatherTypes.length) {
     yemenWeatherIndex = savedWeather.index;
-    yemenWeatherRemaining = Math.max(5, Math.min(90, Number(savedWeather.remaining) || 55));
+    yemenWeatherRemaining = Math.max(5, Math.min(360, Number(savedWeather.remaining) || 220));
   }
 } catch (_) {}
 const yemenWeatherPanel = document.createElement('aside');
@@ -692,7 +692,8 @@ function setWeather(nextIndex) {
   yemenWeatherClouds.forEach((cloud, i) => { cloud.visible = yemenWeatherIndex === 1 || yemenWeatherIndex === 2 || yemenWeatherIndex === 3 || yemenWeatherIndex === 4; cloud.position.x = player.position.x + (i - 3) * 34; });
   yemenWeatherMaterial.color.set(yemenWeatherIndex === 4 ? '#c8dce8' : '#b99b72');
   yemenWeatherMaterial.size = yemenWeatherIndex === 4 ? .16 : .22;
-  yemenWeatherMaterial.opacity = yemenWeatherIndex === 4 ? .78 : yemenWeatherIndex === 3 ? .3 : 0;
+  yemenWeatherMaterial.opacity = yemenWeatherIndex === 4 ? .78 : yemenWeatherIndex === 3 ? .3 : yemenWeatherIndex === 2 ? .16 : 0;
+  cloudMaterial.opacity = yemenWeatherIndex === 4 ? .88 : yemenWeatherIndex === 3 ? .52 : yemenWeatherIndex === 2 ? .68 : .58;
   yemenWeatherPanel.textContent = type.icon + ' الطقس: ' + type.label;
 }
 function updateYemenWeather(dt) {
@@ -715,13 +716,13 @@ function updateYemenWeather(dt) {
   const pos = yemenWeatherGeometry.attributes.position.array;
   for (let i = 0; i < yemenWeatherParticleCount; i++) {
     const k = i * 3;
-    if (rainy || dusty) {
-      pos[k] += yemenWeatherVelocities[k] * step + (windy ? step * 2.8 : 0);
-      pos[k+1] += (rainy ? -19 : -.7) * step;
-      pos[k+2] += yemenWeatherVelocities[k+2] * step + (windy ? step * 1.3 : 0);
+    if (rainy || dusty || yemenWeatherIndex === 2) {
+      pos[k] += yemenWeatherVelocities[k] * step + (windy ? step * (yemenWeatherIndex === 2 ? 5.2 : 2.8) : 0);
+      pos[k+1] += (rainy ? -19 : dusty ? -.7 : Math.sin(yemenWeatherElapsed * 2 + i) * .08) * step;
+      pos[k+2] += yemenWeatherVelocities[k+2] * step + (windy ? step * 1.8 : 0);
       if (pos[k+1] < .2 || pos[k] < -48 || pos[k] > 48 || pos[k+2] < -48 || pos[k+2] > 48) {
         pos[k] = (Math.random() - .5) * 90;
-        pos[k+1] = rainy ? 34 + Math.random() * 10 : Math.random() * 15;
+        pos[k+1] = rainy ? 34 + Math.random() * 10 : Math.random() * (yemenWeatherIndex === 2 ? 24 : 15);
         pos[k+2] = (Math.random() - .5) * 90;
       }
     }
@@ -730,7 +731,7 @@ function updateYemenWeather(dt) {
   }
   yemenWeatherParticles.position.set(player.position.x, 0, player.position.z);
   yemenWeatherGeometry.attributes.position.needsUpdate = true;
-  yemenWeatherParticles.visible = rainy || dusty;
+  yemenWeatherParticles.visible = rainy || dusty || yemenWeatherIndex === 2;
   if (scene.fog && scene.fog.isFog) {
     const baseFar = 180;
     scene.fog.far = baseFar * (dusty ? .48 : rainy ? .76 : 1);
