@@ -167,6 +167,34 @@ villageShop.id = 'village-shop';
 villageShop.style.cssText = 'display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:120;width:min(390px,calc(100vw - 28px));max-height: min(76vh,620px);overflow:auto;padding:16px;border:1px solid rgba(224,190,130,.65);border-radius:16px;background:rgba(27,30,26,.97);color:#fff1d5;font:14px/1.55 system-ui,sans-serif;box-shadow:0 14px 50px #000b;';
 villageShop.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="font-size:17px;color:#e9c58a">متجر القرية</strong><button id="close-village-shop" type="button" style="border:0;border-radius:8px;padding:6px 10px;background:#51463a;color:#fff">إغلاق ✕</button></div><div style="margin:8px 0 12px;color:#e7d8bd">رصيدك: <b id="shop-balance" style="color:#f3d28e">★ 0</b></div><div id="shop-items" style="display:grid;gap:9px"></div><div style="margin-top:12px;padding-top:10px;border-top:1px solid #ffffff25"><strong style="color:#e9c58a">حقيبتك</strong><div id="shop-inventory" style="margin-top:5px;color:#e4ddce"></div></div><div id="shop-message" role="status" style="min-height:22px;margin-top:8px;color:#f3d28e"></div>';
 document.body.appendChild(villageShop);
+// Equipable oil lantern: visible on the character and emits a warm local light.
+const lanternButton = document.createElement('button');
+lanternButton.id = 'lantern-toggle-button';
+lanternButton.type = 'button';
+lanternButton.textContent = '🏮 تشغيل الفانوس';
+lanternButton.style.cssText = 'display:none;position:fixed;right:14px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:84;border:1px solid #d9b879;border-radius:11px;padding:10px 13px;background:#3d3930;color:#fff4dc;font-weight:800;box-shadow:0 5px 18px #0007;cursor:pointer;touch-action:manipulation;';
+document.body.appendChild(lanternButton);
+const lanternShell = new THREE.Mesh(new THREE.SphereGeometry(.12,10,8), new THREE.MeshStandardMaterial({color:'#9b6b35', emissive:'#ff9b35', emissiveIntensity:1.3, roughness:.5}));
+lanternShell.position.set(.42,1.05,.28);
+player.add(lanternShell);
+const lanternLight = new THREE.PointLight(0xffb45c, 0, 8, 2);
+lanternLight.position.set(.42,1.1,.3);
+player.add(lanternLight);
+let lanternOn = false;
+function refreshLanternControl() {
+  const owned = villageInventory.lantern > 0;
+  lanternButton.style.display = owned ? 'block' : 'none';
+  lanternButton.textContent = lanternOn ? '🏮 إطفاء الفانوس' : '🏮 تشغيل الفانوس';
+  lanternShell.visible = owned && lanternOn;
+  lanternLight.intensity = owned && lanternOn ? 2.1 : 0;
+}
+function toggleVillageLantern() {
+  if (villageInventory.lantern < 1) return;
+  lanternOn = !lanternOn;
+  refreshLanternControl();
+}
+lanternButton.addEventListener('click', toggleVillageLantern);
+refreshLanternControl();
 // Small farm plot beside the village farmer; the farming kit now has a real use.
 const farmPlot = new THREE.Group();
 farmPlot.position.set(farmerNPC.position.x - 2.8, 0, farmerNPC.position.z + 2.2);
@@ -257,6 +285,7 @@ function buyVillageItem(itemId) {
   saveVillageQuest();
   refreshVillageQuestPanel();
   refreshVillageShop();
+  refreshLanternControl();
   message.textContent = 'تم شراء ' + item.name + ' وإضافته إلى حقيبتك.';
 }
 openShopButton.addEventListener('click', () => {
@@ -392,6 +421,7 @@ document.getElementById('resident-talk-button').addEventListener('click', () => 
 });
 window.addEventListener('keydown', event => {
   if (event.code === 'KeyF' && !event.repeat && Math.hypot(player.position.x - farmPlot.position.x, player.position.z - farmPlot.position.z) < 4.5) harvestVillageCrop();
+  if (event.code === 'KeyL' && !event.repeat) toggleVillageLantern();
   if (event.code === 'KeyG' && !event.repeat) {
     if (residentConversation) {
       residentConversation = false;
