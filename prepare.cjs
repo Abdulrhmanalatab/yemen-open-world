@@ -549,7 +549,6 @@ function updateHydration(dt) {
 refreshHydrationUI();
 `;
 
-fs.writeFileSync(mainPath, main, 'utf8');
 main += String.raw`
 // Dynamic Yemeni day/night cycle. The cycle persists between visits.
 const DAY_CYCLE_KEY = 'yemen-open-world-day-phase-v1';
@@ -632,6 +631,117 @@ function updateDayNight(dt) {
 }
 updateDayNight(0);
 `;
+main += String.raw`
+// Lightweight procedural weather for a Yemeni village: clear, clouds, wind, dust and rain.
+const WEATHER_KEY = 'yemen-open-world-weather-v1';
+const weatherTypes = [
+  { id:'clear', label:'سماء صافية', icon:'☀️', duration:72 },
+  { id:'cloudy', label:'غائم جزئياً', icon:'☁️', duration:58 },
+  { id:'wind', label:'رياح نشطة', icon:'🍃', duration:48 },
+  { id:'dust', label:'غبار خفيف', icon:'🌫️', duration:38 },
+  { id:'rain', label:'أمطار موسمية', icon:'🌧️', duration:42 }
+];
+let weatherIndex = 0, weatherRemaining = 55, weatherElapsed = 0;
+try {
+  const savedWeather = JSON.parse(localStorage.getItem(WEATHER_KEY) || 'null');
+  if (savedWeather && Number.isInteger(savedWeather.index) && savedWeather.index >= 0 && savedWeather.index < weatherTypes.length) {
+    weatherIndex = savedWeather.index;
+    weatherRemaining = Math.max(5, Math.min(90, Number(savedWeather.remaining) || 55));
+  }
+} catch (_) {}
+const weatherPanel = document.createElement('aside');
+weatherPanel.id = 'village-weather-panel';
+weatherPanel.style.cssText = 'position:fixed;left:14px;top:calc(139px + env(safe-area-inset-top));z-index:70;padding:7px 10px;border:1px solid rgba(224,190,130,.32);border-radius:10px;background:rgba(24,27,24,.76);color:#fff1d5;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px #0005;pointer-events:none;backdrop-filter:blur(6px);';
+document.body.appendChild(weatherPanel);
+const cloudMaterial = new THREE.MeshStandardMaterial({ color:0xe7e8e5, transparent:true, opacity:.72, roughness:1, depthWrite:false });
+const weatherClouds = [];
+for (let i = 0; i < 7; i++) {
+  const cloud = new THREE.Group();
+  for (let j = 0; j < 4; j++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(4.5 + (j % 2) * 1.6, 8, 6), cloudMaterial);
+    puff.position.set((j - 1.5) * 5.4, (j % 2) * 1.2, Math.sin(j * 2) * 2);
+    puff.scale.y = .42;
+    cloud.add(puff);
+  }
+  cloud.position.set((i - 3) * 34, 37 + (i % 3) * 3, -55 - (i % 2) * 35);
+  scene.add(cloud);
+  weatherClouds.push(cloud);
+}
+const weatherParticleCount = 190;
+const weatherPositions = new Float32Array(weatherParticleCount * 3);
+const weatherVelocities = new Float32Array(weatherParticleCount * 3);
+for (let i = 0; i < weatherParticleCount; i++) {
+  weatherPositions[i*3] = (Math.random() - .5) * 90;
+  weatherPositions[i*3+1] = Math.random() * 42;
+  weatherPositions[i*3+2] = (Math.random() - .5) * 90;
+  weatherVelocities[i*3] = (Math.random() - .5) * .7;
+  weatherVelocities[i*3+1] = -1.5 - Math.random() * 2.2;
+  weatherVelocities[i*3+2] = (Math.random() - .5) * .7;
+}
+const weatherGeometry = new THREE.BufferGeometry();
+weatherGeometry.setAttribute('position', new THREE.BufferAttribute(weatherPositions, 3));
+const weatherMaterial = new THREE.PointsMaterial({ color:0xdde8ed, size:.13, transparent:true, opacity:.0, sizeAttenuation:true, depthWrite:false });
+const weatherParticles = new THREE.Points(weatherGeometry, weatherMaterial);
+weatherParticles.frustumCulled = false;
+scene.add(weatherParticles);
+function setWeather(nextIndex) {
+  weatherIndex = (nextIndex + weatherTypes.length) % weatherTypes.length;
+  const type = weatherTypes[weatherIndex];
+  weatherRemaining = type.duration;
+  weatherClouds.forEach((cloud, i) => { cloud.visible = weatherIndex === 1 || weatherIndex === 2 || weatherIndex === 3 || weatherIndex === 4; cloud.position.x = player.position.x + (i - 3) * 34; });
+  weatherMaterial.color.set(weatherIndex === 4 ? '#c8dce8' : '#b99b72');
+  weatherMaterial.size = weatherIndex === 4 ? .16 : .22;
+  weatherMaterial.opacity = weatherIndex === 4 ? .78 : weatherIndex === 3 ? .3 : 0;
+  weatherPanel.textContent = type.icon + ' الطقس: ' + type.label;
+}
+function updateWeather(dt) {
+  const step = Math.max(0, Math.min(dt || 0, .1));
+  weatherRemaining -= step;
+  weatherElapsed += step;
+  if (weatherRemaining <= 0) setWeather(weatherIndex + 1);
+  const windy = weatherIndex === 2 || weatherIndex === 3 || weatherIndex === 4;
+  const rainy = weatherIndex === 4;
+  const dusty = weatherIndex === 3;
+  const cloudy = weatherIndex !== 0;
+  for (let i = 0; i < weatherClouds.length; i++) {
+    const cloud = weatherClouds[i];
+    cloud.visible = cloudy;
+    cloud.position.x += step * (windy ? 1.9 : .42);
+    if (cloud.position.x > player.position.x + 125) cloud.position.x = player.position.x - 125;
+    cloud.position.z = player.position.z - 65 - (i % 3) * 28 + Math.sin(weatherElapsed * .12 + i) * 2;
+  }
+  weatherMaterial.opacity = rainy ? .8 : dusty ? .27 : 0;
+  const pos = weatherGeometry.attributes.position.array;
+  for (let i = 0; i < weatherParticleCount; i++) {
+    const k = i * 3;
+    if (rainy || dusty) {
+      pos[k] += weatherVelocities[k] * step + (windy ? step * 2.8 : 0);
+      pos[k+1] += (rainy ? -19 : -.7) * step;
+      pos[k+2] += weatherVelocities[k+2] * step + (windy ? step * 1.3 : 0);
+      if (pos[k+1] < .2 || pos[k] < -48 || pos[k] > 48 || pos[k+2] < -48 || pos[k+2] > 48) {
+        pos[k] = (Math.random() - .5) * 90;
+        pos[k+1] = rainy ? 34 + Math.random() * 10 : Math.random() * 15;
+        pos[k+2] = (Math.random() - .5) * 90;
+      }
+    }
+    pos[k] += player.position.x - (weatherParticles.position.x || 0);
+    pos[k+2] += player.position.z - (weatherParticles.position.z || 0);
+  }
+  weatherParticles.position.set(player.position.x, 0, player.position.z);
+  weatherGeometry.attributes.position.needsUpdate = true;
+  weatherParticles.visible = rainy || dusty;
+  if (scene.fog && scene.fog.isFog) {
+    const baseFar = 180;
+    scene.fog.far = baseFar * (dusty ? .48 : rainy ? .76 : 1);
+  }
+  if (weatherElapsed > 5) {
+    weatherElapsed = 0;
+    try { localStorage.setItem(WEATHER_KEY, JSON.stringify({ index:weatherIndex, remaining:weatherRemaining })); } catch (_) {}
+  }
+}
+setWeather(weatherIndex);
+`;
+fs.writeFileSync(mainPath, main, 'utf8');
 const htmlPath = path.join(root, 'index.html');
 let html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
