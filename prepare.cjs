@@ -182,7 +182,7 @@ let villageQuestState = 0;
 let villageReward = 0;
 try {
   const savedQuest = JSON.parse(localStorage.getItem(VILLAGE_QUEST_KEY) || '{}');
-  villageQuestState = Math.max(0, Math.min(2, Number(savedQuest.state) || 0));
+  villageQuestState = Math.max(0, Math.min(4, Number(savedQuest.state) || 0));
   villageReward = Math.max(0, Number(savedQuest.reward) || 0);
 } catch (_) { villageQuestState = 0; villageReward = 0; }
 function saveVillageQuest() {
@@ -191,7 +191,7 @@ function saveVillageQuest() {
 const questPanel = document.createElement('aside');
 questPanel.id = 'village-quest-panel';
 questPanel.style.cssText = 'position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:70;width:min(270px,calc(100vw - 28px));padding:12px 14px;border:1px solid rgba(224,190,130,.5);border-radius:13px;background:rgba(24,27,24,.86);color:#fff1d5;font:13px/1.55 system-ui,sans-serif;box-shadow:0 6px 24px #0006;backdrop-filter:blur(8px);pointer-events:none;';
-questPanel.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="color:#e9c58a">مهمات القرية</strong><span id="village-quest-reward" style="color:#f3d28e;font-weight:800">★ '+villageReward+'</span></div><div id="village-quest-title" style="font-weight:700;margin-top:5px">لا توجد مهمة نشطة</div><div id="village-quest-objective" style="color:#e4ddce;margin-top:2px">تحدث مع أهل القرية لاكتشاف المهام.</div><div style="height:5px;background:#ffffff25;border-radius:8px;margin-top:9px;overflow:hidden"><div id="village-quest-progress" style="height:100%;width:'+(villageQuestState===0?'0':villageQuestState===1?'50':'100')+'%;background:#d7aa63;border-radius:8px"></div></div>';
+questPanel.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="color:#e9c58a">سجل مهام القرية</strong><span id="village-quest-reward" style="color:#f3d28e;font-weight:800">★ '+villageReward+'</span></div><div id="village-quest-title" style="font-weight:700;margin-top:5px">سلسلة مهام القرية</div><div id="village-quest-objective" style="color:#e4ddce;margin-top:2px">تحدث مع أهل القرية لاكتشاف المهام.</div><div style="height:5px;background:#ffffff25;border-radius:8px;margin-top:9px;overflow:hidden"><div id="village-quest-progress" style="height:100%;width:'+(villageQuestState*25)+'%;background:#d7aa63;border-radius:8px"></div></div>';
 document.body.appendChild(questPanel);
 function refreshVillageQuestPanel() {
   const title = document.getElementById('village-quest-title');
@@ -199,17 +199,16 @@ function refreshVillageQuestPanel() {
   const progress = document.getElementById('village-quest-progress');
   const reward = document.getElementById('village-quest-reward');
   if (!title || !objective || !progress || !reward) return;
-  if (villageQuestState === 0) {
-    title.textContent = 'رسالة إلى الحرفي';
-    objective.textContent = 'ابدأ المهمة بالتحدث مع بائع الشاي.';
-  } else if (villageQuestState === 1) {
-    title.textContent = 'رسالة إلى الحرفي · قيد التنفيذ';
-    objective.textContent = 'الهدف: اعثر على الحرفي وأخبره بوصول أدوات السوق.';
-  } else {
-    title.textContent = 'رسالة إلى الحرفي · مكتملة';
-    objective.textContent = 'أحسنت! وصلت الرسالة وحصلت على مكافأتك.';
-  }
-  progress.style.width = (villageQuestState === 0 ? 0 : villageQuestState === 1 ? 50 : 100) + '%';
+  const questSteps = [
+    ['رسالة إلى الحرفي', 'ابدأ المهمة بالتحدث مع بائع الشاي.'],
+    ['رسالة إلى الحرفي · قيد التنفيذ', 'الهدف: اعثر على الحرفي وأخبره بوصول أدوات السوق.'],
+    ['حراسة السوق', 'تحدث مع حارس القرية ليكلفك بتفقد السوق.'],
+    ['حراسة السوق · قيد التنفيذ', 'الهدف: اذهب إلى صاحب المتجر وأبلغه أن الطريق آمن.'],
+    ['حراسة السوق · مكتملة', 'أكملت المهمتين وأصبحت من مساعدي القرية.']
+  ];
+  title.textContent = questSteps[villageQuestState][0];
+  objective.textContent = questSteps[villageQuestState][1];
+  progress.style.width = (villageQuestState * 25) + '%';
   reward.textContent = '★ ' + villageReward;
 }
 refreshVillageQuestPanel();
@@ -226,11 +225,24 @@ function talkToNearestResident() {
     villageQuestState = 2;
     villageReward += 50;
     saveVillageQuest(); refreshVillageQuestPanel();
-    line = 'وصلتني الرسالة، أحسنت! ساعدتني كثيراً. هذه مكافأتك: 50 نقطة شرف للقرية.';
+    line = 'وصلتني الرسالة، أحسنت! حصلت على 50 نقطة شرف. تحدث مع حارس القرية لمساعدته في تفقد السوق.';
+  } else if (kind === 'guard' && villageQuestState === 2) {
+    villageQuestState = 3;
+    saveVillageQuest(); refreshVillageQuestPanel();
+    line = 'أحسنت في إيصال الرسالة. تفقد السوق وأبلغ صاحب المتجر أن الطريق آمن.';
+  } else if (kind === 'shop' && villageQuestState === 3) {
+    villageQuestState = 4;
+    villageReward += 75;
+    saveVillageQuest(); refreshVillageQuestPanel();
+    line = 'وصلني خبر الحارس، شكراً لمساعدتك! حصلت على 75 نقطة شرف إضافية.';
   } else if (kind === 'tea' && villageQuestState === 1) {
     line = 'هل أوصلت رسالتي إلى الحرفي؟ ستجده في ورشته داخل القرية.';
   } else if (kind === 'craft' && villageQuestState === 2) {
-    line = 'شكراً مرة أخرى على إيصال الرسالة. أهلاً بك في ورشتي.';
+    line = 'شكراً مرة أخرى على إيصال الرسالة. تحدث مع حارس القرية لبدء المهمة التالية.';
+  } else if (kind === 'guard' && villageQuestState === 3) {
+    line = 'تفقد السوق وأبلغ صاحب المتجر أن الطريق آمن.';
+  } else if (kind === 'shop' && villageQuestState === 4) {
+    line = 'شكراً على مساعدتك. أنت صديق موثوق لأهل القرية.';
   }
   document.getElementById('resident-talk-name').textContent = ({tea:'بائع الشاي',craft:'الحرفي',guard:'حارس القرية',farmer:'المزارع',shop:'صاحب المتجر',villager:'أحد أهل القرية',resident:'أحد سكان القرية'})[kind];
   document.getElementById('resident-talk-line').textContent = line;
