@@ -180,24 +180,34 @@ function getResidentKind(person) {
 const VILLAGE_QUEST_KEY = 'yemen-open-world-village-quest-v1';
 let villageQuestState = 0;
 let villageReward = 0;
+let villageReputation = 0;
 try {
   const savedQuest = JSON.parse(localStorage.getItem(VILLAGE_QUEST_KEY) || '{}');
   villageQuestState = Math.max(0, Math.min(4, Number(savedQuest.state) || 0));
   villageReward = Math.max(0, Number(savedQuest.reward) || 0);
-} catch (_) { villageQuestState = 0; villageReward = 0; }
+  villageReputation = Math.max(0, Number(savedQuest.reputation) || 0);
+} catch (_) { villageQuestState = 0; villageReward = 0; villageReputation = 0; }
 function saveVillageQuest() {
-  try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward })); } catch (_) {}
+  try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward, reputation: villageReputation })); } catch (_) {}
+}
+function getVillageRank() {
+  if (villageReputation >= 100) return 'وجه من وجهاء القرية';
+  if (villageReputation >= 50) return 'مساعد موثوق';
+  if (villageReputation >= 20) return 'معروف بين الأهالي';
+  return 'زائر القرية';
 }
 const questPanel = document.createElement('aside');
 questPanel.id = 'village-quest-panel';
 questPanel.style.cssText = 'position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:70;width:min(270px,calc(100vw - 28px));padding:12px 14px;border:1px solid rgba(224,190,130,.5);border-radius:13px;background:rgba(24,27,24,.86);color:#fff1d5;font:13px/1.55 system-ui,sans-serif;box-shadow:0 6px 24px #0006;backdrop-filter:blur(8px);pointer-events:none;';
-questPanel.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="color:#e9c58a">سجل مهام القرية</strong><span id="village-quest-reward" style="color:#f3d28e;font-weight:800">★ '+villageReward+'</span></div><div id="village-quest-title" style="font-weight:700;margin-top:5px">سلسلة مهام القرية</div><div id="village-quest-objective" style="color:#e4ddce;margin-top:2px">تحدث مع أهل القرية لاكتشاف المهام.</div><div style="height:5px;background:#ffffff25;border-radius:8px;margin-top:9px;overflow:hidden"><div id="village-quest-progress" style="height:100%;width:'+(villageQuestState*25)+'%;background:#d7aa63;border-radius:8px"></div></div>';
+questPanel.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="color:#e9c58a">سجل مهام القرية</strong><span id="village-quest-reward" style="color:#f3d28e;font-weight:800">★ '+villageReward+'</span></div><div id="village-quest-title" style="font-weight:700;margin-top:5px">سلسلة مهام القرية</div><div id="village-quest-objective" style="color:#e4ddce;margin-top:2px">تحدث مع أهل القرية لاكتشاف المهام.</div><div style="height:5px;background:#ffffff25;border-radius:8px;margin-top:9px;overflow:hidden"><div id="village-quest-progress" style="height:100%;width:'+(villageQuestState*25)+'%;background:#d7aa63;border-radius:8px"></div></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding-top:7px;border-top:1px solid #ffffff20;font-size:12px"><span style="color:#d9c6a4">السمعة: <b id="village-reputation">'+villageReputation+'</b></span><span id="village-rank" style="color:#e9c58a">'+getVillageRank()+'</span></div>';
 document.body.appendChild(questPanel);
 function refreshVillageQuestPanel() {
   const title = document.getElementById('village-quest-title');
   const objective = document.getElementById('village-quest-objective');
   const progress = document.getElementById('village-quest-progress');
   const reward = document.getElementById('village-quest-reward');
+  const reputation = document.getElementById('village-reputation');
+  const rank = document.getElementById('village-rank');
   if (!title || !objective || !progress || !reward) return;
   const questSteps = [
     ['رسالة إلى الحرفي', 'ابدأ المهمة بالتحدث مع بائع الشاي.'],
@@ -210,6 +220,8 @@ function refreshVillageQuestPanel() {
   objective.textContent = questSteps[villageQuestState][1];
   progress.style.width = (villageQuestState * 25) + '%';
   reward.textContent = '★ ' + villageReward;
+  if (reputation) reputation.textContent = villageReputation;
+  if (rank) rank.textContent = getVillageRank();
 }
 refreshVillageQuestPanel();
 function talkToNearestResident() {
@@ -224,6 +236,7 @@ function talkToNearestResident() {
   } else if (kind === 'craft' && villageQuestState === 1) {
     villageQuestState = 2;
     villageReward += 50;
+    villageReputation += 25;
     saveVillageQuest(); refreshVillageQuestPanel();
     line = 'وصلتني الرسالة، أحسنت! حصلت على 50 نقطة شرف. تحدث مع حارس القرية لمساعدته في تفقد السوق.';
   } else if (kind === 'guard' && villageQuestState === 2) {
@@ -233,6 +246,7 @@ function talkToNearestResident() {
   } else if (kind === 'shop' && villageQuestState === 3) {
     villageQuestState = 4;
     villageReward += 75;
+    villageReputation += 35;
     saveVillageQuest(); refreshVillageQuestPanel();
     line = 'وصلني خبر الحارس، شكراً لمساعدتك! حصلت على 75 نقطة شرف إضافية.';
   } else if (kind === 'tea' && villageQuestState === 1) {
