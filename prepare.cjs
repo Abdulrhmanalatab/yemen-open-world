@@ -146,19 +146,9 @@ for (const person of [
   makeNPC(8, -12, '#455b62', '#986747', 1, 1.02)
 ]) townspeople.push(person);
 townspeople.push(teaSellerNPC, craftsmanNPC, guardNPC);
-for (let residentIndex = 0; residentIndex < townspeople.length; residentIndex++) {
-  const person = townspeople[residentIndex];
-  person.userData.roam = {
-    home: person.position.clone(),
-    routeSeed: residentIndex + 1,
-    routeIndex: -1,
-    route: null,
-    target: null,
-    wait: 1 + (residentIndex % 5) * .55,
-    moving: false,
-    phaseOffset: residentIndex * 1.7,
-    role: residentIndex % 4 === 0 ? 'market' : residentIndex % 4 === 1 ? 'worker' : residentIndex % 4 === 2 ? 'neighbor' : 'guard'
-  };
+for (const person of townspeople) {
+  person.userData.roam = { home: person.position.clone(), angle: Math.random() * Math.PI * 2, timer: 1 + Math.random() * 3, moving: false };
+  person.userData.roam.role = 'resident';
 }
 // Lightweight resident interaction: keyboard and touch-friendly dialogue prompt.
 const residentTalk = document.createElement('section');
@@ -460,57 +450,35 @@ function updateResidentInteraction() {
 }
 function updateTownsperson(person, dt) {
   const roam = person.userData.roam;
-  const step = Math.max(0, Math.min(dt || 0, .08));
+  roam.timer -= dt;
+  if (roam.timer <= 0) {
+    roam.moving = !roam.moving;
+    roam.timer = roam.moving ? 1.4 + Math.random() * 2.2 : 1.5 + Math.random() * 3.5;
+    if (roam.moving) roam.angle = Math.random() * Math.PI * 2;
+  }
+  if (roam.moving) {
+    const nextX = person.position.x + Math.sin(roam.angle) * dt * .62;
+    const nextZ = person.position.z + Math.cos(roam.angle) * dt * .62;
+    const dx = nextX - roam.home.x, dz = nextZ - roam.home.z;
+    if (dx * dx + dz * dz > 25) roam.angle += Math.PI * .8;
+    else { person.position.x = nextX; person.position.z = nextZ; }
+    person.rotation.y = Math.atan2(Math.sin(roam.angle), Math.cos(roam.angle));
+  }
   const px = player.position.x - person.position.x;
   const pz = player.position.z - person.position.z;
   const playerDistance = Math.hypot(px, pz);
   if (playerDistance < 5.5) {
-    roam.moving = false;
     person.rotation.y = Math.atan2(px, pz);
-    animateHumanoid(person, step, false, .72);
+    roam.moving = false;
+  }
+  animateHumanoid(person, dt, roam.moving, .72);
+  if (playerDistance < 5.5) {
     const rig = person.userData.rig;
     if (rig) {
-      const gesture = Math.sin(performance.now() * .002 + roam.phaseOffset);
-      rig.arms[0].rotation.z = -.2 + gesture * .12;
-      rig.arms[1].rotation.z = .2 - gesture * .12;
-      rig.head.rotation.y = Math.sin(performance.now() * .0013 + roam.phaseOffset) * .12;
+      rig.arms[0].rotation.z = -.18 + Math.sin(roam.timer * 3) * .12;
+      rig.arms[1].rotation.z = .18 - Math.sin(roam.timer * 3) * .12;
     }
-    return;
   }
-  if (!roam.route || !roam.route.length) {
-    const radius = 2.2 + (roam.routeSeed % 4) * .55;
-    roam.route = [0, 1, 2, 3].map(n => {
-      const angle = (n / 4) * Math.PI * 2 + roam.routeSeed * .73;
-      return { x: roam.home.x + Math.sin(angle) * radius, z: roam.home.z + Math.cos(angle) * radius };
-    });
-  }
-  if (roam.wait > 0) {
-    roam.wait -= step;
-    roam.moving = false;
-    animateHumanoid(person, step, false, .72);
-    return;
-  }
-  if (!roam.target) {
-    roam.routeIndex = (roam.routeIndex + 1) % roam.route.length;
-    roam.target = roam.route[roam.routeIndex];
-    roam.moving = true;
-  }
-  const dx = roam.target.x - person.position.x;
-  const dz = roam.target.z - person.position.z;
-  const distance = Math.hypot(dx, dz);
-  if (distance < .42) {
-    roam.target = null;
-    roam.wait = 1.8 + ((roam.routeSeed + roam.routeIndex) % 4) * .85;
-    roam.moving = false;
-  } else {
-    const speed = .42 + (roam.routeSeed % 3) * .07;
-    const move = Math.min(distance, speed * step);
-    person.position.x += dx / distance * move;
-    person.position.z += dz / distance * move;
-    person.rotation.y = Math.atan2(dx, dz);
-    roam.moving = true;
-  }
-  animateHumanoid(person, step, roam.moving, .72);
 }
 `;
 if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not found; refusing unsafe patch');
@@ -576,413 +544,15 @@ function updateHydration(dt) {
   playerHydration = Math.max(0, playerHydration - dt * .012);
   try { localStorage.setItem(HYDRATION_KEY, String(playerHydration)); } catch (_) {}
   refreshHydrationUI();
-  updateDayNight(dt);
-  updateYemenWeather(dt);
 }
 refreshHydrationUI();
 `;
 
-main += String.raw`
-// Dynamic Yemeni day/night cycle. The cycle persists between visits.
-const DAY_CYCLE_KEY = 'yemen-open-world-day-phase-v1';
-let dayPhase = .34;
-try {
-  const storedPhase = Number(localStorage.getItem(DAY_CYCLE_KEY));
-  if (Number.isFinite(storedPhase) && storedPhase >= 0 && storedPhase < 1) dayPhase = storedPhase;
-} catch (_) {}
-const dayNightLights = [];
-scene.traverse(object => {
-  if (object.isDirectionalLight || object.isHemisphereLight || object.isAmbientLight) {
-    dayNightLights.push({ light: object, intensity: object.intensity, color: object.color ? object.color.clone() : null, groundColor: object.groundColor ? object.groundColor.clone() : null });
-  }
-});
-const daySky = new THREE.Color('#80b7d5');
-const nightSky = new THREE.Color('#101b32');
-const dawnSky = new THREE.Color('#d98c65');
-const dayFog = new THREE.Color('#a9c6cf');
-const nightFog = new THREE.Color('#182438');
-const dayNightClock = document.createElement('aside');
-dayNightClock.id = 'day-night-clock';
-dayNightClock.style.cssText = 'position:fixed;left:14px;top:calc(91px + env(safe-area-inset-top));z-index:71;padding:7px 10px;border:1px solid rgba(224,190,130,.35);border-radius:10px;background:rgba(24,27,24,.78);color:#fff1d5;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px #0005;pointer-events:none;backdrop-filter:blur(6px);';
-dayNightClock.textContent = '☀️ النهار';
-document.body.appendChild(dayNightClock);
-const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(3.2, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffdf9a }));
-sunOrb.name = 'yemen-world-sun';
-scene.add(sunOrb);
-const moonOrb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xe1e8f5 }));
-moonOrb.name = 'yemen-world-moon';
-scene.add(moonOrb);
-const dayNightColor = new THREE.Color();
-let dayNightElapsed = 0;
-function updateDayNight(dt) {
-  dayNightElapsed += Math.max(0, Math.min(dt || 0, .1));
-  dayPhase = (dayPhase + Math.max(0, dt || 0) / 720) % 1;
-  const hour = dayPhase * 24;
-  const sunHeight = Math.sin((hour - 6) / 12 * Math.PI);
-  const daylight = THREE.MathUtils.clamp((sunHeight + .12) / .72, 0, 1);
-  const twilight = Math.max(0, 1 - Math.abs(hour - 6) / 2.2, 1 - Math.abs(hour - 18) / 2.2);
-  const warm = THREE.MathUtils.clamp(twilight, 0, 1);
-  dayNightColor.copy(nightSky).lerp(daySky, daylight).lerp(dawnSky, warm * .58);
-  if (scene.background && scene.background.isColor) scene.background.copy(dayNightColor);
-  else scene.background = dayNightColor.clone();
-  if (scene.fog && scene.fog.color) {
-    scene.fog.color.copy(nightFog).lerp(dayFog, daylight).lerp(dawnSky, warm * .16);
-  }
-  for (const entry of dayNightLights) {
-    const light = entry.light;
-    if (light.isDirectionalLight) {
-      light.intensity = entry.intensity * (.16 + daylight * .95);
-      light.color.copy(new THREE.Color('#8297c7').lerp(new THREE.Color('#fff0d2'), daylight).lerp(new THREE.Color('#ed9a68'), warm * .45));
-      light.position.set(player.position.x - 35, 35 + daylight * 25, player.position.z - 24);
-    } else if (light.isHemisphereLight) {
-      light.intensity = entry.intensity * (.28 + daylight * .9);
-      light.color.copy(new THREE.Color('#536b9a').lerp(new THREE.Color('#c5e2f0'), daylight));
-      if (light.groundColor) light.groundColor.copy(new THREE.Color('#172034').lerp(new THREE.Color('#76634d'), daylight));
-    } else if (light.isAmbientLight) {
-      light.intensity = entry.intensity * (.22 + daylight * .82);
-      light.color.copy(new THREE.Color('#65749d').lerp(new THREE.Color('#fff0dc'), daylight));
-    }
-  }
-  const angle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
-  const orbit = 95;
-  sunOrb.position.set(player.position.x + Math.cos(angle) * orbit, Math.max(-15, Math.sin(angle) * 72), player.position.z - 48);
-  moonOrb.position.set(player.position.x + Math.cos(angle + Math.PI) * orbit, Math.max(-12, Math.sin(angle + Math.PI) * 65), player.position.z - 48);
-  sunOrb.visible = daylight > .08;
-  moonOrb.visible = daylight < .72;
-  if (typeof lanternLight !== 'undefined' && lanternLight) {
-    lanternLight.intensity = lanternOn && villageInventory.lantern > 0 ? 2.1 + (1 - daylight) * 2.7 : 0;
-    lanternLight.distance = 8 + (1 - daylight) * 5;
-  }
-  if (typeof lanternShell !== 'undefined' && lanternShell) lanternShell.visible = villageInventory.lantern > 0 && lanternOn;
-  const hourLabel = Math.floor(hour).toString().padStart(2, '0') + ':' + Math.floor((hour % 1) * 60).toString().padStart(2, '0');
-  const period = hour >= 5.5 && hour < 7 ? '🌅 الشروق' : hour >= 7 && hour < 17.5 ? '☀️ النهار' : hour >= 17.5 && hour < 19 ? '🌇 الغروب' : '🌙 الليل';
-  dayNightClock.textContent = period + ' · ' + hourLabel;
-  if (dayNightElapsed > 8) {
-    dayNightElapsed = 0;
-    try { localStorage.setItem(DAY_CYCLE_KEY, String(dayPhase)); } catch (_) {}
-  }
-}
-// First day/night update runs from the animation loop after all scene lights initialize.
-`;
-main += String.raw`
-// Lightweight procedural weather for a Yemeni village: clear, clouds, wind, dust and rain.
-const WEATHER_KEY = 'yemen-open-world-weather-v1';
-const yemenWeatherTypes = [
-  { id:'clear', label:'سماء صافية', icon:'☀️', duration:288 },
-  { id:'cloudy', label:'غائم جزئياً', icon:'☁️', duration:232 },
-  { id:'wind', label:'رياح نشطة', icon:'🍃', duration:192 },
-  { id:'dust', label:'غبار خفيف', icon:'🌫️', duration:152 },
-  { id:'rain', label:'أمطار موسمية', icon:'🌧️', duration:168 }
-];
-let yemenWeatherIndex = 0, yemenWeatherRemaining = 55, yemenWeatherElapsed = 0;
-try {
-  const savedWeather = JSON.parse(localStorage.getItem(WEATHER_KEY) || 'null');
-  if (savedWeather && Number.isInteger(savedWeather.index) && savedWeather.index >= 0 && savedWeather.index < yemenWeatherTypes.length) {
-    yemenWeatherIndex = savedWeather.index;
-    yemenWeatherRemaining = Math.max(5, Math.min(360, Number(savedWeather.remaining) || 220));
-  }
-} catch (_) {}
-const yemenWeatherPanel = document.createElement('aside');
-yemenWeatherPanel.id = 'village-weather-panel';
-yemenWeatherPanel.style.cssText = 'position:fixed;left:14px;top:calc(139px + env(safe-area-inset-top));z-index:70;padding:7px 10px;border:1px solid rgba(224,190,130,.32);border-radius:10px;background:rgba(24,27,24,.76);color:#fff1d5;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px #0005;pointer-events:none;backdrop-filter:blur(6px);';
-document.body.appendChild(yemenWeatherPanel);
-const cloudMaterial = new THREE.MeshStandardMaterial({ color:0xe7e8e5, transparent:true, opacity:.72, roughness:1, depthWrite:false });
-const yemenWeatherClouds = [];
-for (let i = 0; i < 7; i++) {
-  const cloud = new THREE.Group();
-  for (let j = 0; j < 4; j++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(4.5 + (j % 2) * 1.6, 8, 6), cloudMaterial);
-    puff.position.set((j - 1.5) * 5.4, (j % 2) * 1.2, Math.sin(j * 2) * 2);
-    puff.scale.y = .42;
-    cloud.add(puff);
-  }
-  cloud.position.set((i - 3) * 34, 37 + (i % 3) * 3, -55 - (i % 2) * 35);
-  scene.add(cloud);
-  yemenWeatherClouds.push(cloud);
-}
-const yemenWeatherParticleCount = 190;
-const yemenWeatherPositions = new Float32Array(yemenWeatherParticleCount * 3);
-const yemenWeatherVelocities = new Float32Array(yemenWeatherParticleCount * 3);
-for (let i = 0; i < yemenWeatherParticleCount; i++) {
-  yemenWeatherPositions[i*3] = (Math.random() - .5) * 90;
-  yemenWeatherPositions[i*3+1] = Math.random() * 42;
-  yemenWeatherPositions[i*3+2] = (Math.random() - .5) * 90;
-  yemenWeatherVelocities[i*3] = (Math.random() - .5) * .7;
-  yemenWeatherVelocities[i*3+1] = -1.5 - Math.random() * 2.2;
-  yemenWeatherVelocities[i*3+2] = (Math.random() - .5) * .7;
-}
-const yemenWeatherGeometry = new THREE.BufferGeometry();
-yemenWeatherGeometry.setAttribute('position', new THREE.BufferAttribute(yemenWeatherPositions, 3));
-const yemenWeatherMaterial = new THREE.PointsMaterial({ color:0xdde8ed, size:.13, transparent:true, opacity:.0, sizeAttenuation:true, depthWrite:false });
-const yemenWeatherParticles = new THREE.Points(yemenWeatherGeometry, yemenWeatherMaterial);
-yemenWeatherParticles.frustumCulled = false;
-scene.add(yemenWeatherParticles);
-function setWeather(nextIndex) {
-  yemenWeatherIndex = (nextIndex + yemenWeatherTypes.length) % yemenWeatherTypes.length;
-  const type = yemenWeatherTypes[yemenWeatherIndex];
-  yemenWeatherRemaining = type.duration;
-  yemenWeatherClouds.forEach((cloud, i) => { cloud.visible = yemenWeatherIndex === 1 || yemenWeatherIndex === 2 || yemenWeatherIndex === 3 || yemenWeatherIndex === 4; cloud.position.x = player.position.x + (i - 3) * 34; });
-  yemenWeatherMaterial.color.set(yemenWeatherIndex === 4 ? '#c8dce8' : '#b99b72');
-  yemenWeatherMaterial.size = yemenWeatherIndex === 4 ? .16 : .22;
-  yemenWeatherMaterial.opacity = yemenWeatherIndex === 4 ? .78 : yemenWeatherIndex === 3 ? .3 : yemenWeatherIndex === 2 ? .16 : 0;
-  cloudMaterial.opacity = yemenWeatherIndex === 4 ? .88 : yemenWeatherIndex === 3 ? .52 : yemenWeatherIndex === 2 ? .68 : .58;
-  yemenWeatherPanel.textContent = type.icon + ' الطقس: ' + type.label;
-}
-function updateYemenWeather(dt) {
-  const step = Math.max(0, Math.min(dt || 0, .1));
-  yemenWeatherRemaining -= step;
-  yemenWeatherElapsed += step;
-  if (yemenWeatherRemaining <= 0) setWeather(yemenWeatherIndex + 1);
-  const windy = yemenWeatherIndex === 2 || yemenWeatherIndex === 3 || yemenWeatherIndex === 4;
-  const rainy = yemenWeatherIndex === 4;
-  const dusty = yemenWeatherIndex === 3;
-  const cloudy = yemenWeatherIndex !== 0;
-  for (let i = 0; i < yemenWeatherClouds.length; i++) {
-    const cloud = yemenWeatherClouds[i];
-    cloud.visible = cloudy;
-    cloud.position.x += step * (windy ? 1.9 : .42);
-    if (cloud.position.x > player.position.x + 125) cloud.position.x = player.position.x - 125;
-    cloud.position.z = player.position.z - 65 - (i % 3) * 28 + Math.sin(yemenWeatherElapsed * .12 + i) * 2;
-  }
-  yemenWeatherMaterial.opacity = rainy ? .8 : dusty ? .27 : 0;
-  const pos = yemenWeatherGeometry.attributes.position.array;
-  for (let i = 0; i < yemenWeatherParticleCount; i++) {
-    const k = i * 3;
-    if (rainy || dusty || yemenWeatherIndex === 2) {
-      pos[k] += yemenWeatherVelocities[k] * step + (windy ? step * (yemenWeatherIndex === 2 ? 5.2 : 2.8) : 0);
-      pos[k+1] += (rainy ? -19 : dusty ? -.7 : Math.sin(yemenWeatherElapsed * 2 + i) * .08) * step;
-      pos[k+2] += yemenWeatherVelocities[k+2] * step + (windy ? step * 1.8 : 0);
-      if (pos[k+1] < .2 || pos[k] < -48 || pos[k] > 48 || pos[k+2] < -48 || pos[k+2] > 48) {
-        pos[k] = (Math.random() - .5) * 90;
-        pos[k+1] = rainy ? 34 + Math.random() * 10 : Math.random() * (yemenWeatherIndex === 2 ? 24 : 15);
-        pos[k+2] = (Math.random() - .5) * 90;
-      }
-    }
-    pos[k] += player.position.x - (yemenWeatherParticles.position.x || 0);
-    pos[k+2] += player.position.z - (yemenWeatherParticles.position.z || 0);
-  }
-  yemenWeatherParticles.position.set(player.position.x, 0, player.position.z);
-  yemenWeatherGeometry.attributes.position.needsUpdate = true;
-  yemenWeatherParticles.visible = rainy || dusty || yemenWeatherIndex === 2;
-  if (scene.fog && scene.fog.isFog) {
-    const baseFar = 180;
-    scene.fog.far = baseFar * (dusty ? .48 : rainy ? .76 : 1);
-  }
-  if (yemenWeatherElapsed > 5) {
-    yemenWeatherElapsed = 0;
-    try { localStorage.setItem(WEATHER_KEY, JSON.stringify({ index:yemenWeatherIndex, remaining:yemenWeatherRemaining })); } catch (_) {}
-  }
-}
-setWeather(yemenWeatherIndex);
-`;
 fs.writeFileSync(mainPath, main, 'utf8');
-main += String.raw`
-
-// A small walk-in Yemeni majlis beside the village market.
-const MAJLIS_SAVE_KEY = 'yemen-open-world-majlis-v1';
-let insideYemeniMajlis = false;
-let majlisTeaServed = false;
-try { majlisTeaServed = localStorage.getItem(MAJLIS_SAVE_KEY) === 'tea-served'; } catch (_) {}
-const majlisOutside = new THREE.Group();
-majlisOutside.position.set(70, 0, 8);
-scene.add(majlisOutside);
-const majlisWallMat = new THREE.MeshStandardMaterial({ color:'#b88e62', roughness:1 });
-const majlisTrimMat = new THREE.MeshStandardMaterial({ color:'#76523a', roughness:1 });
-const majlisDoorMat = new THREE.MeshStandardMaterial({ color:'#493326', roughness:.9 });
-const majlisOuter = new THREE.Mesh(new THREE.BoxGeometry(11, 5.2, 8), majlisWallMat);
-majlisOuter.position.set(0,2.6,0); majlisOutside.add(majlisOuter);
-const majlisDoorCut = new THREE.Mesh(new THREE.BoxGeometry(2.1,3.3,.24), majlisDoorMat);
-majlisDoorCut.position.set(0,1.65,4.08); majlisOutside.add(majlisDoorCut);
-const majlisLintel = new THREE.Mesh(new THREE.BoxGeometry(3.1,.45,.55), majlisTrimMat);
-majlisLintel.position.set(0,3.45,4.05); majlisOutside.add(majlisLintel);
-const majlisSign = new THREE.Mesh(new THREE.BoxGeometry(4.1,.72,.18), majlisTrimMat);
-majlisSign.position.set(0,4.35,4.12); majlisOutside.add(majlisSign);
-const majlisSignLight = new THREE.MeshBasicMaterial({ color:'#f3d7a3' });
-const majlisSignText = document.createElement('div');
-majlisSignText.textContent = 'المجلس اليمني';
-majlisSignText.style.cssText = 'position:fixed;display:none;z-index:65;padding:5px 10px;border-radius:8px;background:#30251c;color:#f3d7a3;font:700 12px system-ui;pointer-events:none;';
-document.body.appendChild(majlisSignText);
-const majlisInterior = new THREE.Group();
-majlisInterior.position.set(100,0,8);
-scene.add(majlisInterior);
-const roomFloor = new THREE.Mesh(new THREE.BoxGeometry(12,.22,10),new THREE.MeshStandardMaterial({color:'#9a7652',roughness:1}));
-roomFloor.position.y=.02; majlisInterior.add(roomFloor);
-const carpet = new THREE.Mesh(new THREE.BoxGeometry(8,.035,6),new THREE.MeshStandardMaterial({color:'#8d342d',roughness:1}));
-carpet.position.set(0,.15,0); majlisInterior.add(carpet);
-function majlisBox(w,h,d,x,y,z,mat,parent=majlisInterior) {
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
- mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; parent.add(mesh); return mesh;
-}
-majlisBox(12,4.4,.35,0,2.2,-5,majlisWallMat);
-majlisBox(.35,4.4,10,-6,2.2,0,majlisWallMat);
-majlisBox(.35,4.4,10,6,2.2,0,majlisWallMat);
-majlisBox(3.9,.45,.35,-4,2.2,5,majlisWallMat);
-majlisBox(3.9,.45,.35,4,2.2,5,majlisWallMat);
-majlisBox(4.2, .35, .35,0,4.15,5,majlisWallMat);
-majlisBox(12,.25,10,0,4.45,0,majlisTrimMat);
-const cushionMat=new THREE.MeshStandardMaterial({color:'#b64b37',roughness:1});
-const cushionGold=new THREE.MeshStandardMaterial({color:'#d0a65f',roughness:1});
-for(let i=-2;i<=2;i++){
-  majlisBox(1.75,.42,.78,i*2.15,.42,-3.85,cushionMat);
-  majlisBox(1.75,1.15,.28,i*2.15,.93,-4.35,cushionMat);
-  majlisBox(.12,.12,.8,i*2.15,.68,-3.85,cushionGold);
-}
-majlisBox(2.25,.48,1.25,0,.48,.1,majlisTrimMat);
-majlisBox(1.85,.08,1.05,0,.76,.1,cushionGold);
-const teaTray=new THREE.Mesh(new THREE.CylinderGeometry(.72,.78,.09,20),new THREE.MeshStandardMaterial({color:'#b88b48',metalness:.45,roughness:.5}));
-teaTray.position.set(0,.86,.1); majlisInterior.add(teaTray);
-for(let i=0;i<3;i++){
- const cup=new THREE.Mesh(new THREE.CylinderGeometry(.12,.095,.2,12),new THREE.MeshStandardMaterial({color:'#eee0c4',roughness:.4}));
- cup.position.set(-.38+i*.38,.99,.1); majlisInterior.add(cup);
-}
-const dallah=new THREE.Group();
-const pot=new THREE.Mesh(new THREE.SphereGeometry(.27,14,10),new THREE.MeshStandardMaterial({color:'#c58a35',metalness:.55,roughness:.35}));
-pot.scale.set(1,.82,1); dallah.add(pot);
-const spout=new THREE.Mesh(new THREE.ConeGeometry(.09,.45,10),pot.material);spout.rotation.z=-Math.PI/2.4;spout.position.set(.34,.08,0);dallah.add(spout);
-const handle=new THREE.Mesh(new THREE.TorusGeometry(.2,.035,7,14,Math.PI*1.5),pot.material);handle.position.set(-.25,.05,0);dallah.add(handle);
-dallah.position.set(.55,1.03,-.12);majlisInterior.add(dallah);
-const majlisLamp=new THREE.PointLight(0xffc77a,1.15,17,2);
-majlisLamp.position.set(0,3.5,0);majlisInterior.add(majlisLamp);
-const guestMat=new THREE.MeshStandardMaterial({color:'#53654c',roughness:1});
-const guestSkin=new THREE.MeshStandardMaterial({color:'#986747',roughness:1});
-const guest=new THREE.Group();
-const guestBody=new THREE.Mesh(new THREE.CapsuleGeometry(.35,.6,5,8),guestMat);guestBody.position.set(0,.93,-3.05);guest.add(guestBody);
-const guestHead=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),guestSkin);guestHead.position.set(0,1.75,-3.05);guest.add(guestHead);
-const guestLeg1=new THREE.Mesh(new THREE.BoxGeometry(.32,.25,.8),guestMat);guestLeg1.position.set(-.2,.3,-2.55);guest.add(guestLeg1);
-const guestLeg2=guestLeg1.clone();guestLeg2.position.x=.2;guest.add(guestLeg2);
-majlisInterior.add(guest);
-majlisInterior.visible=false;
-const majlisEnterButton=document.createElement('button');
-majlisEnterButton.type='button';majlisEnterButton.textContent='🏠 ادخل المجلس';
-majlisEnterButton.style.cssText='display:none;position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:89;padding:11px 18px;border:1px solid #e0c28c;border-radius:12px;background:#493326;color:#fff1d5;font:700 14px system-ui;box-shadow:0 5px 18px #0008;touch-action:manipulation;';
-document.body.appendChild(majlisEnterButton);
-const majlisExitButton=document.createElement('button');
-majlisExitButton.type='button';majlisExitButton.textContent='🚪 الخروج من المجلس';
-majlisExitButton.style.cssText='display:none;position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:89;padding:11px 18px;border:1px solid #e0c28c;border-radius:12px;background:#493326;color:#fff1d5;font:700 14px system-ui;box-shadow:0 5px 18px #0008;touch-action:manipulation;';
-document.body.appendChild(majlisExitButton);
-const majlisTeaButton=document.createElement('button');
-majlisTeaButton.type='button';majlisTeaButton.textContent='☕ تناول الشاي اليمني';
-majlisTeaButton.style.cssText='display:none;position:fixed;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:89;padding:10px 16px;border:1px solid #e0c28c;border-radius:12px;background:#78502e;color:#fff1d5;font:700 14px system-ui;touch-action:manipulation;';
-document.body.appendChild(majlisTeaButton);
-const majlisNotice=document.createElement('div');
-majlisNotice.style.cssText='display:none;position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);z-index:130;max-width:calc(100vw - 30px);padding:10px 14px;border:1px solid #d8b77b;border-radius:10px;background:#30251ceF;color:#fff0d4;font:13px/1.5 system-ui;text-align:center;pointer-events:none;';
-document.body.appendChild(majlisNotice);
-let majlisNoticeTimer=0;
-function showMajlisNotice(message){
- majlisNotice.textContent=message;majlisNotice.style.display='block';majlisNoticeTimer=3.5;
-}
-function enterYemeniMajlis(){
- if(insideYemeniMajlis)return;
- insideYemeniMajlis=true;majlisInterior.visible=true;
- player.position.set(100,0,2.4);player.rotation.y=0;
- majlisEnterButton.style.display='none';majlisExitButton.style.display='block';
- showMajlisNotice('مرحباً بك في المجلس اليمني. تفضل بالجلوس وشرب الشاي.');
-}
-function exitYemeniMajlis(){
- if(!insideYemeniMajlis)return;
- insideYemeniMajlis=false;majlisInterior.visible=false;
- player.position.set(70,0,13.5);player.rotation.y=Math.PI;
- majlisExitButton.style.display='none';majlisTeaButton.style.display='none';
- showMajlisNotice('حياك الله، نورت المجلس.');
-}
-function serveMajlisTea(){
- if(!insideYemeniMajlis)return;
- if(majlisTeaServed){showMajlisNotice('بالعافية عليك! لقد تناولت الشاي بالفعل في هذه الزيارة.');return;}
- majlisTeaServed=true;
- try{localStorage.setItem(MAJLIS_SAVE_KEY,'tea-served');}catch(_){}
- playerHydration=Math.min(100,playerHydration+12);
- try{localStorage.setItem(HYDRATION_KEY,String(playerHydration));}catch(_){}
- if(typeof refreshHydrationUI==='function')refreshHydrationUI();
- majlisTeaButton.textContent='☕ تم تقديم الشاي';
- showMajlisNotice('تفضل الشاي اليمني! زادت راحتك وترطيبك قليلاً.');
-}
-majlisEnterButton.addEventListener('click',enterYemeniMajlis);
-majlisExitButton.addEventListener('click',exitYemeniMajlis);
-majlisTeaButton.addEventListener('click',serveMajlisTea);
-window.addEventListener('keydown',event=>{
- if(event.repeat)return;
- if(event.code==='KeyE'){
-   if(insideYemeniMajlis)exitYemeniMajlis();
-   else if(Math.hypot(player.position.x-70,player.position.z-12)<5.2)enterYemeniMajlis();
- }
- if(event.code==='KeyT'&&insideYemeniMajlis)serveMajlisTea();
-});
-function updateYemeniMajlis(dt){
- const step=Math.max(0,Math.min(dt||0,.1));
- const distance=Math.hypot(player.position.x-70,player.position.z-12);
- majlisEnterButton.style.display=!insideYemeniMajlis&&distance<5.2?'block':'none';
- majlisExitButton.style.display=insideYemeniMajlis?'block':'none';
- const teaDistance=Math.hypot(player.position.x-100,player.position.z-0.1);
- majlisTeaButton.style.display=insideYemeniMajlis&&teaDistance<3.2?'block':'none';
- if(majlisNoticeTimer>0){majlisNoticeTimer-=step;if(majlisNoticeTimer<=0)majlisNotice.style.display='none';}
-}
-`;
 const htmlPath = path.join(root, 'index.html');
 let html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace('الإصدار 2.0</small>', 'إصدار العالم المفتوح · تحسين الشخصيات</small>');
 html = html.replace('النسخة التجريبية — المرحلة الأولى', 'Yemen Open World · عالم مفتوح');
 html = html.replace('DEMO 2.0 · قصة رئيسية ومهام متتابعة وعالم يمني', 'YEMEN OPEN WORLD · عالم يمني حي وشخصيات متحركة');
-const bootScript = String.raw`<script>
-(function(){
-  try {
-    var dpr=window.devicePixelRatio||1;
-    Object.defineProperty(window,'devicePixelRatio',{configurable:true,get:function(){return Math.min(dpr,1.25);}});
-  } catch(e) {}
-  function showError(message){
-    if(document.getElementById('yemen-boot-error')) return;
-    var panel=document.createElement('div');
-    panel.id='yemen-boot-error';
-    panel.style.cssText='position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:24px;background:#10251d;color:#fff1d5;font:16px/1.8 system-ui;text-align:center;direction:rtl';
-    var card=document.createElement('div');
-    card.style.cssText='max-width:420px;padding:24px;border:1px solid #b88e62;border-radius:18px;background:#1d3329;box-shadow:0 10px 35px #0008';
-    var title=document.createElement('strong');title.textContent='تعذر تشغيل عالم اليمن';
-    var detail=document.createElement('p');detail.textContent=message;
-    var retry=document.createElement('button');retry.textContent='إعادة المحاولة';retry.style.cssText='padding:11px 20px;border:0;border-radius:10px;background:#c79b59;color:#21180e;font-weight:800';
-    retry.onclick=function(){location.reload();};
-    card.append(title,detail,retry);panel.appendChild(card);document.body.appendChild(panel);
-  }
-  window.addEventListener('error',function(e){
-    var detail='خطأ JavaScript: '+(e.message||'غير معروف');
-    if(e.filename) detail+=' | الملف: '+e.filename.split('/').pop();
-    if(e.lineno) detail+=' | السطر: '+e.lineno;
-    if(e.target && (e.target.src||e.target.href)) detail='تعذر تحميل مورد: '+(e.target.src||e.target.href);
-    if(document.body) showError(detail+' — أرسل صورة لهذه الرسالة حتى نحدد سبب التعطل.');
-  },true);
-  window.addEventListener('unhandledrejection',function(e){
-    var reason=e.reason;
-    var detail=reason && (reason.stack||reason.message) ? (reason.stack||reason.message) : String(reason||'سبب غير معروف');
-    if(document.body) showError('فشل JavaScript غير معالج: '+detail.slice(0,420)+' — أرسل صورة لهذه الرسالة.');
-  });
-  function findLoader(){
-    var nodes=document.querySelectorAll('body *');
-    for(var i=0;i<nodes.length;i++){
-      var el=nodes[i];
-      if(el.children.length<4 && (el.textContent||'').indexOf('جاري تجهيز عالم اليمن')!==-1) return el;
-    }
-    return null;
-  }
-  var started=Date.now();
-  var poll=setInterval(function(){
-    var canvas=document.querySelector('canvas');
-    var loader=findLoader();
-    if(canvas && Date.now()-started>9000){
-      if(loader){
-        var node=loader;
-        for(var j=0;j<4 && node.parentElement;j++){
-          if(getComputedStyle(node).position==='fixed') break;
-          node=node.parentElement;
-        }
-        node.style.display='none';
-      }
-      clearInterval(poll);
-    }
-    if(Date.now()-started>35000){
-      clearInterval(poll);
-      if(!canvas) showError('لم يتم إنشاء مشهد اللعبة. قد تكون ذاكرة الهاتف أو دعم الرسوم ثلاثية الأبعاد غير كافٍ. أغلق التطبيقات والتبويبات الأخرى ثم أعد المحاولة.');
-    }
-  },1000);
-})();
-</script>`;
-html=html.replace('</head>',bootScript+'\\n</head>');
 fs.writeFileSync(htmlPath, html, 'utf8');
 console.log('Restored source and applied human-character upgrade.');
