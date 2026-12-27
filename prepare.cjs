@@ -172,13 +172,15 @@ function updateTownsperson(person, dt) {
   if (playerDistance < 5.5) {
     person.rotation.y = Math.atan2(px, pz);
     roam.moving = false;
+  }
+  animateHumanoid(person, dt, roam.moving, .72);
+  if (playerDistance < 5.5) {
     const rig = person.userData.rig;
     if (rig) {
       rig.arms[0].rotation.z = -.18 + Math.sin(roam.timer * 3) * .12;
       rig.arms[1].rotation.z = .18 - Math.sin(roam.timer * 3) * .12;
     }
   }
-  animateHumanoid(person, dt, roam.moving, .72);
 }
 `;
 if (!main.includes(oldPlayer)) throw new Error('Player/NPC source anchor not found; refusing unsafe patch');
