@@ -493,7 +493,6 @@ main = main.replace(
     for (const person of townspeople) updateTownsperson(person, dt);
     updateResidentInteraction();
     updateFarmInteraction(dt);
-    updateHydration(dt);
     updateNPCs(dt); updateTraffic(dt); updatePolice(dt);`
 );
 main = main.replace(
@@ -569,6 +568,7 @@ function updateHydration(dt) {
   }
 }
 refreshHydrationUI();
+setInterval(() => updateHydration(.1), 100);
 `;
 
 fs.writeFileSync(mainPath, main, 'utf8');
