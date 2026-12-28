@@ -336,7 +336,8 @@ try {
 // Initialize lantern only after villageInventory has been initialized.
 // Keep Pages and Workers builds synchronized from the same production source.
 // Production build uses the package.json build script on Cloudflare Pages.
-refreshLanternControl();
+// Defer UI refresh until the entire module has initialized, avoiding mobile-browser TDZ failures.
+queueMicrotask(refreshLanternControl);
 function saveVillageQuest() {
   try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward, reputation: villageReputation, inventory: villageInventory })); } catch (_) {}
 }
