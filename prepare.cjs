@@ -335,6 +335,7 @@ try {
 } catch (_) { villageQuestState = 0; villageReward = 0; villageReputation = 0; }
 // Initialize lantern only after villageInventory has been initialized.
 // Keep Pages and Workers builds synchronized from the same production source.
+// Production build uses the package.json build script on Cloudflare Pages.
 refreshLanternControl();
 function saveVillageQuest() {
   try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward, reputation: villageReputation, inventory: villageInventory })); } catch (_) {}
