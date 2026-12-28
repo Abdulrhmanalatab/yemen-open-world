@@ -194,7 +194,6 @@ function toggleVillageLantern() {
   refreshLanternControl();
 }
 lanternButton.addEventListener('click', toggleVillageLantern);
-refreshLanternControl();
 // Small farm plot beside the village farmer; the farming kit now has a real use.
 const farmPlot = new THREE.Group();
 farmPlot.position.set(farmerNPC.position.x - 2.8, 0, farmerNPC.position.z + 2.2);
@@ -334,6 +333,8 @@ try {
     villageInventory.lantern = Math.max(0, Number(savedQuest.inventory.lantern) || 0);
   }
 } catch (_) { villageQuestState = 0; villageReward = 0; villageReputation = 0; }
+// Initialize lantern only after villageInventory has been initialized.
+refreshLanternControl();
 function saveVillageQuest() {
   try { localStorage.setItem(VILLAGE_QUEST_KEY, JSON.stringify({ state: villageQuestState, reward: villageReward, reputation: villageReputation, inventory: villageInventory })); } catch (_) {}
 }
