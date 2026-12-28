@@ -1,0 +1,12 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.6",
+  "Category": "Games",
+  "Description": "Yemen Open World UE5 Pixel Streaming migration",
+  "Modules": [{"Name":"YemenOpenWorld","Type":"Runtime","LoadingPhase":"Default"}],
+  "Plugins": [
+    {"Name":"EnhancedInput","Enabled":true},
+    {"Name":"StateTree","Enabled":true},
+    {"Name":"ControlRig","Enabled":true}
+  ]
+}
